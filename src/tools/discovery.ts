@@ -81,7 +81,7 @@ function flatCategories(root: CategoryNode): { id: number; name: string; parent?
   return out;
 }
 
-async function resolveCategory(
+export async function resolveCategory(
   c: MakerWorldClient,
   ref: number | string,
   signal: AbortSignal,

@@ -72,9 +72,30 @@ State of verification (2 December 2026, all against a live account):
   ratings carry the date 1970-01-01; the homepage sections "Following" and "For You" answer with no
   models (the server opens "Following" as the following feed and leaves "For You" out).
 
-Not built yet: publishing models. The website's calls are `POST /design-user-service/my/upload`
-(presigned upload URLs), `POST /design-service/my/draft`, `PUT /my/draft/{id}`,
-`POST /my/draft/{id}/submit`; the draft body has to be recorded from a real draft first.
+Publishing models (`publish_model`, `src/tools/publish.ts`), read from the website's code on
+2 December 2026 (draft form, upload helpers; the site ships no source maps):
+
+- `POST /design-user-service/my/upload` `{useType: "makerworld/model", fileNames}` (up to 20 names,
+  the site sends `yyyy-MM-dd_<random>.<ext>`) answers `{urls, cdnPrefix}`: presigned PUT URLs. The file
+  is PUT there with `Content-Type` and `Content-Disposition: attachment; filename="…"`, without the
+  token; it is then served at the same path on the `cdnPrefix` host, without the query.
+- Pictures only: `POST /design-user-service/my/process-files`
+  `{source: "makerworld", files: [{s3Url: {url}}], options: [1]}` → `{taskId}`, polled with
+  `GET /design-user-service/my/process-files?taskId=`.
+- `POST /design-service/my/draft` (the form) → `{id}`; `PUT /design-service/my/draft/{id}` takes the
+  whole form (the site sends it with `clickWhich` save or publish); `POST …/my/draft/{id}/submit` `{}`
+  hands it to the review; `GET` reads a draft, `DELETE` deletes it.
+- Fields: `title` (≤ 50), `summary` (HTML), `categoryId`, `tags`, `license`, `cover` (URL),
+  `modelSource` (`original`), `modelFiles` (`modelName`, `modelSize`, `modelUrl`, `modelType`,
+  `unikey`, …), `designPictures` (`{name, url}`) and `realPictures` (`{name, url, isRealLifePhoto: 1}`).
+  Before publishing the website asks for at least 3 real photos (`realPictures`), at most 16 pictures
+  of each kind, a cover, title, description, category, license and one model file (≤ 1.5 GB in all).
+- Checked live on 2 December 2026 with the user's go-ahead (test draft created, read back and
+  deleted): `/my/upload` (URLs on `or-cloud-makerworld-prod.s3.us-west-2.amazonaws.com`, served from
+  `makerworld.bblmw.com`), the PUT, `process-files`, creating and saving a draft (title, HTML
+  description, cover and model file were stored) and deleting it (`DELETE` with `{}`; the draft answers
+  404 afterwards). A draft without photos has no `realPictures` field in its answer.
+- Not checked live: submitting, and reading back `realPictures` (it needs real photos of a print).
 
 ## Claude Desktop extension (MCPB)
 

@@ -49,6 +49,12 @@ export const TOOL_GROUPS: ToolGroup[] = [
     tools: ["post_comment", "rate_print_profile", "delete_comment"],
     account: true,
   },
+  {
+    title: "Publish models",
+    emoji: "📤",
+    tools: ["publish_model"],
+    account: true,
+  },
 ];
 
 /** Tools that need a Bambu Lab account. */
@@ -60,6 +66,7 @@ export const CONFIRMED_TOOLS: string[] = [
   "post_comment",
   "rate_print_profile",
   "delete_comment",
+  "publish_model",
 ];
 
 export type ToolKind = "read" | "write" | "confirm";

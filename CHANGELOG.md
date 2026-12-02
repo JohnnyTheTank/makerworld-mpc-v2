@@ -8,6 +8,13 @@
 - List tools no longer repeat items on the next page when MakerWorld returns unusable hits; without a total, a full page offers a next one.
 - A request waiting for its turn is no longer sent after another one was rate-limited; a cancelled wait gives its slot back; the pause after HTTP 429 stays between 5 seconds and 15 minutes.
 - `download_model`'s "Did you mean" hint, `get_print_profile` with an unknown profile in the URL (no silent fallback), `description_chars: 0`, and `manage_collection` deleting an unknown or the default collection.
+- Signing in with `makerworld-mcp login` works: sending the e-mail code answers with an empty body, which was taken for a block page. Ctrl+D at a prompt now ends the sign-in with exit code 1.
+- `download_model` without a profile, `get_print_profile` and `get_model` use the most downloaded print profile when the model's default one is no longer listed (model 40146); the download used to fail.
+- `list_comments` shows who wrote a comment and its replies (MakerWorld names them in another field than for ratings).
+- `browse_models` opens "Following" as the account's following feed; "For You" is no longer offered, since MakerWorld answers it with no models.
+- `search_models` takes `nozzle_mm` as a number (0.4) as well as text; pending ratings no longer show the date 1970-01-01.
+- `delete_comment` warns that a deleted rating cannot be given again for that print profile.
+- Checked against a live account: every tool, the sign-in and the downloads, including replies and creating, changing and deleting ratings.
 
 ### Security and robustness
 
@@ -21,6 +28,8 @@
 - `whoami` says until when a stored sign-in is valid; `makerworld-mcp status` checks the token with MakerWorld (exit code 1 when it is refused).
 - `delete_comment` shows the rating it is about to take back.
 - Resource template `makerworld://users/{uid}`.
+- `publish_model` (account): creates a private draft from local model files, a cover, photos of the print and renders; changes a draft and adds files (`update_draft`); hands a complete draft to MakerWorld's review (`submit`, asks for confirmation); deletes a draft (`delete_draft`, asks for confirmation). Submitting needs at least 3 real photos of a printed copy, as MakerWorld does; renders are a separate input and never count as photos.
+- Tried live: uploading, creating and saving a draft, and deleting it. Submitting has not been tried live yet.
 
 ### Project
 
@@ -50,9 +59,8 @@ First release, on GitHub only: the Claude Desktop extension (`makerworld-mcp.mcp
 
 ### Known limits
 
-- Every tool, the sign-in and the downloads were checked against a live account before the release, including replies and ratings.
-- A rating that is deleted cannot be given again for that print profile; MakerWorld then offers none.
-- The personal homepage section "For You" is not offered: MakerWorld's homepage endpoint answers it with no models.
+- Likes, follows, collections and posting and deleting a comment were checked against a live account, like reading and downloading. Replies and ratings send the requests the website sends, read from its code, and were checked against a fake API only.
+- The e-mail code sign-in follows the community documentation of the Bambu Lab account API and was not run against a live account. The token of the browser session works in any case.
 - Publishing models (drafts, file and image upload) is not part of this version.
 - MakerWorld limits requests per IP address. The server paces its requests (at most 30 per minute by default) and caches answers.
 - Local only on purpose: no HTTP transport and no hosted server. All users of a shared server would share that request limit, and it could not offer the account tools.
