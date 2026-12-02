@@ -19,8 +19,14 @@ const node = process.execPath;
 const entry = join(root, "src", "index.ts");
 const nodeArgs = ["--import", "tsx", entry];
 const configDir = mkdtempSync(join(tmpdir(), "mw-cli-"));
-// A clean environment: no token of the developer's own account, no stray settings.
-const env = { PATH: process.env.PATH ?? "", HOME: configDir, MW_CONFIG_DIR: configDir };
+// The developer's own token and settings stay out; everything else (PATH, SystemRoot on Windows) stays.
+const env: Record<string, string> = Object.fromEntries(
+  Object.entries(process.env).filter(
+    (e): e is [string, string] =>
+      e[1] !== undefined && e[0] !== "MAKERWORLD_TOKEN" && !e[0].startsWith("MW_"),
+  ),
+);
+env.MW_CONFIG_DIR = configDir;
 const { version } = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
 
 afterAll(() => rmSync(configDir, { recursive: true, force: true }));

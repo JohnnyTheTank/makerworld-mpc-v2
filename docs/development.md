@@ -30,7 +30,7 @@ costs; `test/unit/tool-budget.test.ts` caps it.
 | `src/mw/client.ts` | The only place that talks to MakerWorld: pacing (`Throttle`), cache, retries, errors with hints. |
 | `src/mw/auth.ts`, `src/cli.ts` | Token file, e-mail code sign-in, terminal commands. |
 | `src/mw/mappers.ts`, `src/mw/types.ts` | Raw answers → small summaries (HTML to text, URLs, licenses). |
-| `src/lib/` | Small helpers without MakerWorld knowledge: `abort.ts` (cancellable waits, timeouts), `cache.ts` (`TtlCache`, TTL + LRU with in-flight de-duplication), `text.ts` (fuzzy matching, normalising, truncating). |
+| `src/lib/` | Small helpers without MakerWorld knowledge: `abort.ts` (cancellable waits, timeouts), `cache.ts` (`TtlCache`, TTL + LRU with in-flight de-duplication), `text.ts` (fuzzy matching, normalising, "Did you mean" hints). |
 | `src/tools/*.ts` | Tools by topic. `util.ts` has `safe()`, confirmations and shared inputs; `output.ts` the output schemas (`OUTPUT_SHAPES`); `format.ts` the text views of results and the `UNTRUSTED` marker for user content; `groups.ts` the grouping used by the README and `CONFIRMED_TOOLS`; `downloads.ts` the only place that sees signed download URLs. |
 | `scripts/` | `gen-readme-tools.ts` (README tool list), `tool-budget.ts` (size of `tools/list`), `build-mcpb.ts` and `mcpb-manifest.ts` (Claude Desktop extension and its settings, `USER_CONFIG`). |
 | `test/helpers.ts` | `fakeApi()` and `connect()`: an in-process MCP client against the real server factory. |
@@ -92,13 +92,14 @@ Releases are on GitHub only so far: a release gets the `.mcpb` attached, and the
    - Check first: `npm ci && npm run build && npm pack --dry-run` (`npm publish --dry-run` shows the
      same and publishes nothing).
    - Publish the version that `package.json` carries, from a clean checkout of its release tag:
-     `npm login`, then `npm publish`. `prepublishOnly` builds `dist/` again. This version has no
+     `npm login`, then `npm publish`. The `prepack` script builds `dist/` again. This version has no
      provenance statement; later ones get it from the workflow.
    - Package settings → **Trusted Publisher** → GitHub Actions: repository
      `JohnnyTheTank/makerworld-mpc-v2`, workflow `release.yml`, environment `release`.
-   - The MCP Registry entry of that version: once step 2 is done, start the *Release* workflow by
-     hand on the release tag with `dry_run` off. Its npm job skips a version that is already on npm,
-     and the registry job registers it. Or wait for the next release.
+   - The MCP Registry entry of that version: once step 2 is done, re-run the *Release* workflow run
+     of that GitHub release (Actions → the run → *Re-run all jobs*; a re-run keeps the release event
+     and tag, while a run started by hand is always a dry run). Its npm job skips a version that is
+     already on npm, and the registry job registers it. Or wait for the next release.
 2. GitHub: the environment `release` exists; set the repository variable `PUBLISH_PACKAGES` to
    `true` (`gh variable set PUBLISH_PACKAGES --body true`).
 3. Remove the warning at the top of the README and the *Before the npm release* box in its
@@ -109,7 +110,8 @@ Each release:
 1. Bump `version` in `package.json` and both versions in `server.json`; add `## X.Y.Z — date` to
    `CHANGELOG.md`.
 2. Check without publishing: `npm pack --dry-run`, `npm run build:mcpb`, and the *Release* workflow
-   with `dry_run` (its default when started by hand).
+   started by hand (*Run workflow*), which is always a dry run. The CHANGELOG heading must carry the
+   date, not "unreleased", or the release run stops.
 3. `gh release create vX.Y.Z` → `release.yml` attaches the `.mcpb` and, with `PUBLISH_PACKAGES`
    set, publishes to npm (with provenance) and registers the version in the MCP Registry.
 

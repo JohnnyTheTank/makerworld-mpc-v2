@@ -37,7 +37,9 @@ several minutes. The server therefore
 - sends requests one after another with a gap (`MW_MIN_REQUEST_INTERVAL_MS`),
 - keeps to a budget per minute (`MW_MAX_REQUESTS_PER_MINUTE`); a tool call that would have to wait
   longer than 20 seconds answers with the wait time instead of sending anything,
-- after an HTTP 429 sends nothing for the time MakerWorld names in `Retry-After`, or for 60 seconds;
+- after an HTTP 429 sends nothing for the time MakerWorld names in `Retry-After` (kept between 5
+  seconds and 15 minutes), or for 60 seconds without one; a call already waiting for its turn is not
+  sent either;
   tool calls in that time answer with the remaining wait,
 - repeats a failed read once (network error or HTTP 5xx), but never a 429,
 - caches public answers in memory, per process: searches, the models of a homepage section,

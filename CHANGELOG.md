@@ -1,5 +1,33 @@
 # Changelog — MakerWorld MCP V2
 
+## Unreleased
+
+### Fixed
+
+- `rate_print_profile` keeps the text and print result of a changed rating unless new ones are given (it used to publish an empty review), and refuses a `rating_id` that belongs to another profile than `profile_id`.
+- List tools no longer repeat items on the next page when MakerWorld returns unusable hits; without a total, a full page offers a next one.
+- A request waiting for its turn is no longer sent after another one was rate-limited; a cancelled wait gives its slot back; the pause after HTTP 429 stays between 5 seconds and 15 minutes.
+- `download_model`'s "Did you mean" hint, `get_print_profile` with an unknown profile in the URL (no silent fallback), `description_chars: 0`, and `manage_collection` deleting an unknown or the default collection.
+
+### Security and robustness
+
+- Downloads never overwrite an existing file unless asked, also when the same file is downloaded twice at once; a stalled file server is given up after 60 seconds; file names are cut to 200 bytes with the extension kept and avoid Windows device names.
+- User text: titles, names and tags are kept on one line, every list and `get_model` mark their text as user content, comments, bios and collection and contest texts in HTML become text, and very long HTML no longer blocks the server.
+- `follow_user` follows an exact handle only. `MW_API_URL` accepts `https://` or `http://localhost` only, since the token goes with every request. The token file is written with owner-only permissions from the start.
+- File system errors of downloads name `MW_DOWNLOAD_DIR` as the fix.
+
+### Added
+
+- `whoami` says until when a stored sign-in is valid; `makerworld-mcp status` checks the token with MakerWorld (exit code 1 when it is refused).
+- `delete_comment` shows the rating it is about to take back.
+- Resource template `makerworld://users/{uid}`.
+
+### Project
+
+- CI tests Node 22 and 24 on Linux, Windows and macOS and checks the npm package contents, production dependencies and `server.json`; a release run stops on an "unreleased" CHANGELOG heading and publishes only from a release tag.
+- About 40 more tests (cache, cancellation, client failures, confirmation dialogs, a stdio smoke test of the command); coverage thresholds raised.
+- README: setup before the npm release, client configs for VS Code and Cursor, troubleshooting.
+
 ## 0.2.0 — 2026-12-02
 
 First release, on GitHub only: the Claude Desktop extension (`makerworld-mcp.mcpb`) is attached to the release. Not on npm or in the MCP Registry yet, so `npx makerworld-mcp` does not work yet. Version 0.1.0 was never released. The server runs on the user's computer over stdio.

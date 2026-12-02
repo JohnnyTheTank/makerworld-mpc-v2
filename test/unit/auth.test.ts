@@ -23,12 +23,18 @@ beforeEach(() => {
 });
 afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
+// Windows has no Unix permission bits: Node reports 0o666/0o777 whatever was asked for.
+const posix = process.platform !== "win32";
+const mode = (path: string) => statSync(path).mode & 0o777;
+
 describe("token file", () => {
   it("is written for the user only and read back", () => {
     const file = storeToken(join(dir, "nested"), "tok-1", 3600, Date.parse("2026-12-01T00:00:00Z"));
     expect(file).toBe(tokenFile(join(dir, "nested")));
-    expect(statSync(file).mode & 0o777).toBe(0o600);
-    expect(statSync(join(dir, "nested")).mode & 0o777).toBe(0o700);
+    if (posix) {
+      expect(mode(file)).toBe(0o600);
+      expect(mode(join(dir, "nested"))).toBe(0o700);
+    }
     expect(readStoredToken(join(dir, "nested"), Date.parse("2026-12-01T00:30:00Z"))).toMatchObject({
       token: "tok-1",
       expiresAt: "2026-12-01T01:00:00.000Z",
@@ -39,8 +45,10 @@ describe("token file", () => {
     writeFileSync(tokenFile(dir), "{}", { mode: 0o644 });
     chmodSync(dir, 0o755);
     storeToken(dir, "tok-2");
-    expect(statSync(tokenFile(dir)).mode & 0o777).toBe(0o600);
-    expect(statSync(dir).mode & 0o777).toBe(0o700);
+    if (posix) {
+      expect(mode(tokenFile(dir))).toBe(0o600);
+      expect(mode(dir)).toBe(0o700);
+    }
     expect(readdirSync(dir)).toEqual([basename(tokenFile(dir))]);
   });
 

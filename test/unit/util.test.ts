@@ -139,7 +139,7 @@ describe("loadConfig", () => {
       MW_REQUIRE_ELICITATION: "true",
     });
     expect(c.token).toBe("tok");
-    expect(c.downloadDir).toMatch(/\/prints$/);
+    expect(c.downloadDir).toMatch(/[\\/]prints$/);
     expect(c.downloadDir).not.toContain("~");
     expect(c.requestTimeoutMs).toBe(5000);
     expect(c.minRequestIntervalMs).toBeUndefined();
@@ -151,7 +151,7 @@ describe("loadConfig", () => {
     const c = loadConfig({});
     expect(c.baseUrl).toBeUndefined();
     expect(c.token).toBeUndefined();
-    expect(c.downloadDir).toMatch(/Downloads\/makerworld$/);
+    expect(c.downloadDir).toMatch(/Downloads[\\/]makerworld$/);
     expect(c.configDir).toMatch(/makerworld-mcp$/);
   });
 
