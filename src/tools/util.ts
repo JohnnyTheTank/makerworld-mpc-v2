@@ -15,7 +15,7 @@ import { MakerWorldApiError, type MakerWorldClient } from "../mw/client.js";
 export interface ToolEnv {
   server: McpServer;
   config: Config;
-  /** The client for the current caller (anonymous when no token is configured). */
+  /** The MakerWorld client (anonymous when no token is configured). */
   client: () => MakerWorldClient;
 }
 
@@ -27,15 +27,31 @@ export class InputError extends Error {
   }
 }
 
-export type ToolResult = CallToolResult;
-
 export function text(t: string, extra: Partial<CallToolResult> = {}): CallToolResult {
   return { content: [{ type: "text", text: t }], ...extra };
 }
 
-export function toolError(e: unknown): CallToolResult {
+/** Hints for file system errors, which only downloads cause. */
+const FS_HINTS: Record<string, string> = {
+  EACCES:
+    "The server may not write to the download folder. Set MW_DOWNLOAD_DIR to a folder the user can write to.",
+  EPERM:
+    "The server may not write to the download folder. Set MW_DOWNLOAD_DIR to a folder the user can write to.",
+  EROFS: "The download folder is read-only. Set MW_DOWNLOAD_DIR to a writable folder.",
+  ENOSPC: "The disk of the download folder is full. Free some space or set MW_DOWNLOAD_DIR to another disk.",
+  EDQUOT:
+    "The disk quota of the download folder is used up. Free some space or set MW_DOWNLOAD_DIR to another disk.",
+  ENAMETOOLONG: "The download folder's path is too long. Set MW_DOWNLOAD_DIR to a shorter path.",
+  ENOTDIR: "Part of the download folder's path is a file. Set MW_DOWNLOAD_DIR to a folder.",
+};
+
+export function toolError(e: unknown, signal?: AbortSignal): CallToolResult {
   if (e instanceof InputError || e instanceof MakerWorldApiError) return text(e.message, { isError: true });
-  if ((e as Error)?.name === "AbortError") return text("The request was cancelled.", { isError: true });
+  if (signal?.aborted || (e as Error)?.name === "AbortError")
+    return text("The request was cancelled.", { isError: true });
+  const hint = FS_HINTS[(e as NodeJS.ErrnoException)?.code ?? ""];
+  if (hint)
+    return text(`Could not save the file (${(e as NodeJS.ErrnoException).code}). ${hint}`, { isError: true });
   return text(`Error: ${(e as Error)?.message ?? String(e)}`, { isError: true });
 }
 
@@ -62,7 +78,7 @@ export function safe<A, R extends CallToolResult | InputRequiredResult>(
     try {
       return withMessage(await fn(args, ctx));
     } catch (e) {
-      return toolError(e);
+      return toolError(e, ctx.mcpReq.signal);
     }
   };
 }
@@ -158,10 +174,6 @@ export function bullet(lines: (string | false | 0 | undefined | null)[]): string
     .filter(Boolean)
     .map((l) => `- ${l}`)
     .join("\n");
-}
-
-export function section(title: string, body: string | undefined): string {
-  return body ? `\n**${title}**\n${body}` : "";
 }
 
 // ------------------------------------------------------------------ common inputs

@@ -61,6 +61,8 @@ export { UNTRUSTED } from "./util.js";
 
 export function modelText(m: ModelDetail): string {
   const lines = [
+    // Title, tags, file notes and remix titles below are user content as much as the description.
+    `Model ${UNTRUSTED}:`,
     `${m.title || "(untitled)"} — id ${m.id}${by(m.creator)}`,
     m.url,
     "",

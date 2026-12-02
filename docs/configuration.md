@@ -17,7 +17,7 @@ for public data work and the account tools answer with how to sign in.
 | `MW_MIN_REQUEST_INTERVAL_MS` | `300` | Shortest gap between two requests to MakerWorld. |
 | `MW_REQUEST_TIMEOUT_MS` | `30000` | Timeout per request to MakerWorld. |
 | `MW_CONFIG_DIR` | `~/.config/makerworld-mcp` (or `$XDG_CONFIG_HOME/makerworld-mcp`) | Where `login` keeps `token.json`. |
-| `MW_API_URL` | `https://api.bambulab.com/v1` | Base URL of the API. For tests. With a token set, the token is sent there. |
+| `MW_API_URL` | `https://api.bambulab.com/v1` | Base URL of the API. For tests. With a token set, the token is sent there, so only `https://` addresses and `http://localhost` (or `127.0.0.1`) are accepted; anything else is ignored with a warning. |
 
 ### Commands
 

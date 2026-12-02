@@ -39,6 +39,27 @@ function intEnv(name: string, raw: string | undefined, min: number): number | un
   return undefined;
 }
 
+const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
+
+/**
+ * `MW_API_URL`: the token goes with every request, so only https, or plain http to this computer
+ * (tests against a fake API). Anything else is ignored with a warning that does not repeat it.
+ */
+function apiUrlEnv(raw: string | undefined): string | undefined {
+  const value = raw?.trim();
+  if (!value) return undefined;
+  try {
+    const u = new URL(value);
+    if (u.protocol === "https:" || (u.protocol === "http:" && LOCAL_HOSTS.has(u.hostname))) return value;
+  } catch {
+    /* reported below */
+  }
+  console.error(
+    "[makerworld-mcp] MW_API_URL must be an https:// address (or http://localhost for tests); ignoring it.",
+  );
+  return undefined;
+}
+
 /**
  * A path with a leading `~` resolved to the home directory. Hosts that start the server without a
  * shell (Claude Desktop, the MCPB bundle's default folder) pass `~/…` through unexpanded.
@@ -77,7 +98,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   return {
     // `${user_config.…}`: a host that left an unset setting unreplaced. That is no token.
     token: env.MAKERWORLD_TOKEN?.trim().replace(/^\$\{.*\}$/, "") || undefined,
-    baseUrl: env.MW_API_URL || undefined,
+    baseUrl: apiUrlEnv(env.MW_API_URL),
     instructions: env.MW_MCP_INSTRUCTIONS || undefined,
     downloadDir: resolve(expandHome(env.MW_DOWNLOAD_DIR) ?? join(homedir(), "Downloads", "makerworld")),
     maxDownloadBytes: (intEnv("MW_MAX_DOWNLOAD_MB", env.MW_MAX_DOWNLOAD_MB, 1) ?? 1024) * 1024 * 1024,

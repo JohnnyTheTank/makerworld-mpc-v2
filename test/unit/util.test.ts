@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { loadConfig } from "../../src/config.js";
 import { didYouMean, suggest } from "../../src/lib/text.js";
 import { MakerWorldApiError } from "../../src/mw/client.js";
@@ -102,6 +102,17 @@ describe("toolError", () => {
     const input = toolError(new InputError("Pass a model id."));
     expect(JSON.stringify(input.content)).toContain("Pass a model id.");
   });
+
+  it("names a fix for file system errors and recognises any cancel", () => {
+    const full = toolError(
+      Object.assign(new Error("ENOSPC: no space left on device, write"), { code: "ENOSPC" }),
+    );
+    expect(JSON.stringify(full.content)).toContain("MW_DOWNLOAD_DIR");
+    const stop = new AbortController();
+    stop.abort("gone");
+    expect(JSON.stringify(toolError("gone", stop.signal).content)).toContain("cancelled");
+    expect(JSON.stringify(toolError(new Error("boom")).content)).toContain("Error: boom");
+  });
 });
 
 describe("tool groups", () => {
@@ -138,8 +149,28 @@ describe("loadConfig", () => {
 
   it("has defaults without any variable", () => {
     const c = loadConfig({});
+    expect(c.baseUrl).toBeUndefined();
     expect(c.token).toBeUndefined();
     expect(c.downloadDir).toMatch(/Downloads\/makerworld$/);
     expect(c.configDir).toMatch(/makerworld-mcp$/);
+  });
+
+  it("takes MW_API_URL over https or to this computer only, since the token goes with it", () => {
+    const warn = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    try {
+      expect(loadConfig({ MW_API_URL: "https://api.example.org/v1/" }).baseUrl).toBe(
+        "https://api.example.org/v1/",
+      );
+      expect(loadConfig({ MW_API_URL: "http://localhost:9999/v1/" }).baseUrl).toBe(
+        "http://localhost:9999/v1/",
+      );
+      expect(loadConfig({ MW_API_URL: "http://127.0.0.1:9/v1/" }).baseUrl).toBe("http://127.0.0.1:9/v1/");
+      for (const bad of ["http://api.example.org/v1/", "ftp://x", "not a url"])
+        expect(loadConfig({ MW_API_URL: bad }).baseUrl, bad).toBeUndefined();
+      expect(warn).toHaveBeenCalledTimes(3);
+      expect(String(warn.mock.calls[0]?.[0])).not.toContain("example.org");
+    } finally {
+      warn.mockRestore();
+    }
   });
 });

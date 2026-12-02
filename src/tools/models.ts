@@ -3,7 +3,14 @@ import type { CallToolResult } from "@modelcontextprotocol/server";
 import * as z from "zod/v4";
 import { withTimeout } from "../lib/abort.js";
 import type { MakerWorldClient } from "../mw/client.js";
-import { commentSummary, modelDetail, modelSummary, profileDetail, thumbnail } from "../mw/mappers.js";
+import {
+  commentSummary,
+  isHttpsOn,
+  modelDetail,
+  modelSummary,
+  profileDetail,
+  thumbnail,
+} from "../mw/mappers.js";
 import { commentLine, modelLine, modelText, profileText } from "./format.js";
 import {
   InputError,
@@ -22,6 +29,24 @@ import {
 const IMAGE_MAX_BYTES = 2 * 1024 * 1024;
 const IMAGE_TIMEOUT_MS = 15_000;
 
+/** The body, or undefined (and the rest left unread) once it is larger than `max` bytes. */
+async function readLimited(res: Response, max: number): Promise<Buffer | undefined> {
+  if (!res.body) return undefined;
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  const reader = res.body.getReader();
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) return Buffer.concat(chunks);
+    size += value.length;
+    if (size > max) {
+      await reader.cancel().catch(() => undefined);
+      return undefined;
+    }
+    chunks.push(value);
+  }
+}
+
 /** The model's cover as a small JPEG, or undefined when it cannot be fetched (never an error). */
 export async function coverImage(
   c: MakerWorldClient,
@@ -29,15 +54,8 @@ export async function coverImage(
   signal?: AbortSignal,
 ): Promise<{ data: string; mimeType: string } | undefined> {
   const small = thumbnail(url, 640);
-  if (!small) return undefined;
-  let host: string;
-  try {
-    host = new URL(small).hostname;
-  } catch {
-    return undefined;
-  }
   // Only MakerWorld's own image CDN is fetched: the URL comes from user-editable model data.
-  if (!host.endsWith(".bblmw.com")) return undefined;
+  if (!small || !isHttpsOn(small, [".bblmw.com"])) return undefined;
   try {
     const limit = withTimeout(signal, IMAGE_TIMEOUT_MS);
     const res = await c.fetchImpl(small, { signal: limit.signal, redirect: "error" });
@@ -46,9 +64,13 @@ export async function coverImage(
       await res.body?.cancel().catch(() => undefined);
       return undefined;
     }
-    const bytes = new Uint8Array(await res.arrayBuffer());
-    if (!bytes.length || bytes.length > IMAGE_MAX_BYTES) return undefined;
-    return { data: Buffer.from(bytes).toString("base64"), mimeType };
+    if (Number(res.headers.get("content-length") ?? 0) > IMAGE_MAX_BYTES) {
+      await res.body?.cancel().catch(() => undefined);
+      return undefined;
+    }
+    const bytes = await readLimited(res, IMAGE_MAX_BYTES);
+    if (!bytes?.length) return undefined;
+    return { data: bytes.toString("base64"), mimeType };
   } catch (e) {
     if (signal?.aborted) throw e;
     return undefined;

@@ -18,12 +18,14 @@ import {
 
 /**
  * A uid from a number, `@handle`, a bare handle or a profile URL. Handles are looked up with the
- * user search, because the API addresses users by uid only.
+ * user search, because the API addresses users by uid only. Reads also accept a user whose display
+ * name matches; `strict` (for changes such as following) accepts the exact handle only.
  */
 export async function resolveUid(
   c: MakerWorldClient,
   ref: number | string,
   signal?: AbortSignal,
+  opts: { strict?: boolean } = {},
 ): Promise<number> {
   if (typeof ref === "number") return ref;
   const s = ref.trim();
@@ -37,7 +39,7 @@ export async function resolveUid(
   const hits = res.hits ?? [];
   const hit =
     hits.find((u) => u.handle?.toLowerCase() === handle.toLowerCase()) ??
-    hits.find((u) => fold(u.name ?? "") === fold(handle));
+    (opts.strict ? undefined : hits.find((u) => fold(u.name ?? "") === fold(handle)));
   if (!hit?.uid) {
     const near = hits
       .slice(0, 5)

@@ -223,7 +223,7 @@ export function registerLibraryTools(env: ToolEnv) {
     safe(async (a, ctx) => {
       const c = requireAccount(env.client());
       const signal = ctx.mcpReq.signal;
-      const uid = await resolveUid(c, a.user, signal);
+      const uid = await resolveUid(c, a.user, signal, { strict: true });
       const follow = a.follow ?? true;
       await c.setFollow(uid, follow, signal);
       return text(`${follow ? "Now following" : "Stopped following"} user ${uid}. ${LAG}`, {

@@ -9,7 +9,8 @@
  * - Login uses the e-mail code flow of the Bambu Lab account API (no password is ever asked for).
  *   Accounts with two-factor authentication cannot finish it here; they use `MAKERWORLD_TOKEN`.
  */
-import { chmodSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { randomBytes } from "node:crypto";
+import { chmodSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { withTimeout } from "../lib/abort.js";
 import { DEFAULT_BASE_URL, type FetchLike } from "./client.js";
@@ -42,15 +43,24 @@ export function storeToken(
   now = Date.now(),
 ): string {
   mkdirSync(configDir, { recursive: true, mode: 0o700 });
+  // `mode` above only applies to a new folder.
+  chmodSync(configDir, 0o700);
   const file = tokenFile(configDir);
   const stored: StoredToken = {
     token,
     expiresAt: expiresInSeconds ? new Date(now + expiresInSeconds * 1000).toISOString() : undefined,
     savedAt: new Date(now).toISOString(),
   };
-  writeFileSync(file, `${JSON.stringify(stored, null, 1)}\n`, { mode: 0o600 });
-  // `mode` only applies when the file is created: an existing file keeps its old permissions.
-  chmodSync(file, 0o600);
+  // A new file with 0600 from the start, then renamed over the old one: the token is never readable
+  // through the permissions of an existing file, and a crash leaves no half-written token file.
+  const tmp = `${file}.${process.pid}.${randomBytes(4).toString("hex")}.tmp`;
+  try {
+    writeFileSync(tmp, `${JSON.stringify(stored, null, 1)}\n`, { mode: 0o600, flag: "wx" });
+    renameSync(tmp, file);
+  } catch (e) {
+    rmSync(tmp, { force: true });
+    throw e;
+  }
   return file;
 }
 

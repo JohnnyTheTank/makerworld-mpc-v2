@@ -1,7 +1,7 @@
 /** The signed-in account: who it is, what it published, what it liked and saved. */
 import * as z from "zod/v4";
 import { LOGIN_HINT, MakerWorldApiError, type MakerWorldClient } from "../mw/client.js";
-import { day, modelSummary, profileSummary, userDetail } from "../mw/mappers.js";
+import { day, modelSummary, oneLine, profileSummary, userDetail } from "../mw/mappers.js";
 import type { MyCollection, MyRating } from "../mw/types.js";
 import { modelLine, profileLine, userText } from "./format.js";
 import { bullet, limitArg, listResult, n, offsetArg, READ, safe, type ToolEnv, text } from "./util.js";
@@ -23,7 +23,7 @@ export interface MyCollectionSummary {
 export function myCollectionSummary(c: MyCollection): MyCollectionSummary {
   return {
     id: c.id ?? 0,
-    title: c.title?.trim() || undefined,
+    title: oneLine(c.title),
     models: c.designCnt,
     private: c.status === 1 || undefined,
     is_default: c.isDefault || undefined,
@@ -48,9 +48,9 @@ export function myRatingSummary(r: MyRating): MyRatingSummary {
   return {
     rating_id: r.id ?? 0,
     model_id: r.designId || r.design?.id || undefined,
-    model: r.design?.title || undefined,
+    model: oneLine(r.design?.title),
     profile_id: r.instanceId || r.instance?.id || undefined,
-    profile: r.instance?.title || undefined,
+    profile: oneLine(r.instance?.title),
     stars: r.score || undefined,
     text: r.content?.trim() || undefined,
     printed: r.score ? r.successPrinted : undefined,

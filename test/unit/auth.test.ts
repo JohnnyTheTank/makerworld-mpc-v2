@@ -1,6 +1,6 @@
-import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { login, logout, status } from "../../src/cli.js";
 import { loadConfig } from "../../src/config.js";
@@ -35,10 +35,13 @@ describe("token file", () => {
     });
   });
 
-  it("tightens the permissions of an existing file", () => {
+  it("tightens the permissions of an existing file and folder and leaves no temporary file", () => {
     writeFileSync(tokenFile(dir), "{}", { mode: 0o644 });
+    chmodSync(dir, 0o755);
     storeToken(dir, "tok-2");
     expect(statSync(tokenFile(dir)).mode & 0o777).toBe(0o600);
+    expect(statSync(dir).mode & 0o777).toBe(0o700);
+    expect(readdirSync(dir)).toEqual([basename(tokenFile(dir))]);
   });
 
   it("ignores expired, empty and broken files", () => {

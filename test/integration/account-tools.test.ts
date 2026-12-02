@@ -423,6 +423,12 @@ describe("library tools", () => {
     expect(change(a)).toMatchObject({ method: "POST", path: "/design-user-service/my/follow/1001" });
     await s.call("follow_user", { user: 1001, follow: false });
     expect(change(a).method).toBe("DELETE");
+    // A display name that happens to match is fine for reading, not for following someone.
+    const before = changes(a).length;
+    const byName = await s.call("follow_user", { user: "@Ada-Maker" });
+    expect(byName.isError).toBe(true);
+    expect(changes(a)).toHaveLength(before);
+    expect((await s.call("get_user", { user: "@Ada-Maker" })).structured?.user.uid).toBe(1001);
   });
 
   it("passes MakerWorld's refusal on", async () => {
