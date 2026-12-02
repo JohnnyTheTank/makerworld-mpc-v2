@@ -1,7 +1,8 @@
 # Runs for every GitHub release: attaches the Claude Desktop extension (.mcpb) to the release and,
 # once the repository variable PUBLISH_PACKAGES is "true", publishes to npm and then to the MCP
 # Registry. Without that variable a release stays on GitHub: the npm and registry jobs are skipped.
-# "Run workflow" with dry_run (the default) checks everything and publishes nothing.
+# Only a published release (a tag ref) publishes anything. "Run workflow" by hand is always a dry
+# run: it checks everything and publishes nothing, from any branch.
 # No stored tokens: npm Trusted Publishing and the MCP Registry both accept GitHub's OIDC identity.
 # One-time setup before the first release (docs/development.md → Releasing), on npmjs.com: package settings → Trusted Publisher → GitHub Actions with
 # repository JohnnyTheTank/makerworld-mpc-v2, workflow release.yml, environment release.
@@ -11,11 +12,6 @@ on:
   release:
     types: [published]
   workflow_dispatch:
-    inputs:
-      dry_run:
-        description: "Check everything but publish nothing"
-        type: boolean
-        default: true
 
 permissions:
   contents: read
@@ -27,13 +23,15 @@ concurrency:
 env:
   PACKAGE: makerworld-mcp
   SERVER_NAME: io.github.JohnnyTheTank/makerworld-mpc-v2
-  DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run }}
+  # "false" only for a published release on a tag; every other run is a dry run.
+  DRY_RUN: ${{ github.event_name != 'release' || !startsWith(github.ref, 'refs/tags/') }}
   MCP_PUBLISHER_VERSION: 1.8.21
   MCP_PUBLISHER_SHA256: ca2e5b24e8fc2718be4bb58ab086b39b7d60c79840c24b2057bc3f36d6ab2a59
 
 jobs:
   verify:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     outputs:
       version: ${{ steps.version.outputs.version }}
     steps:
@@ -56,8 +54,13 @@ jobs:
             echo "::error::Release tag, package.json and server.json must all carry the same version."
             exit 1
           fi
-          if ! grep -q "^## $version " CHANGELOG.md; then
-            echo "::error::CHANGELOG.md has no section '## $version'."
+          heading=$(grep -m1 "^## ${version//./\\.} " CHANGELOG.md || true)
+          if [ -z "$heading" ]; then
+            echo "::error::CHANGELOG.md has no section '## $version — <date>'."
+            exit 1
+          fi
+          if printf '%s' "$heading" | grep -qi unreleased; then
+            echo "::error::CHANGELOG.md still marks $version as unreleased: '$heading'."
             exit 1
           fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
@@ -68,11 +71,12 @@ jobs:
       - run: npm test
 
   # Off until the repository variable PUBLISH_PACKAGES is "true" (Settings → Secrets and variables →
-  # Actions → Variables). A dry run started by hand still runs: it publishes nothing.
+  # Actions → Variables). A run started by hand still runs it as a dry run: it publishes nothing.
   npm:
     needs: verify
-    if: vars.PUBLISH_PACKAGES == 'true' || (github.event_name == 'workflow_dispatch' && inputs.dry_run)
+    if: vars.PUBLISH_PACKAGES == 'true' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     environment: release
     permissions:
       contents: read
@@ -95,7 +99,6 @@ jobs:
       - name: Publish to npm
         run: |
           if [ "$DRY_RUN" = "true" ]; then
-            npm run build
             npm pack --dry-run
             echo "Dry run: not published."
           elif npm view "$PACKAGE@$VERSION" version >/dev/null 2>&1; then
@@ -106,9 +109,13 @@ jobs:
 
   # The Claude Desktop extension, attached to the GitHub release under a fixed name so that
   # releases/latest/download/makerworld-mcp.mcpb always points to the newest one.
+  # Waits for npm so a failed npm publish leaves the release without an extension; runs as well
+  # when the npm job is skipped (PUBLISH_PACKAGES off).
   mcpb:
-    needs: verify
+    needs: [verify, npm]
+    if: ${{ !cancelled() && needs.verify.result == 'success' && (needs.npm.result == 'success' || needs.npm.result == 'skipped') }}
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     permissions:
       contents: write # upload the release asset
     steps:
@@ -121,7 +128,7 @@ jobs:
       - run: npm run build
       - run: npm run build:mcpb
       - name: Attach to the release
-        if: github.event_name == 'release' && env.DRY_RUN != 'true'
+        if: env.DRY_RUN != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.event.release.tag_name }}
@@ -131,8 +138,10 @@ jobs:
 
   registry:
     needs: [verify, npm]
-    if: vars.PUBLISH_PACKAGES == 'true' || (github.event_name == 'workflow_dispatch' && inputs.dry_run)
+    if: vars.PUBLISH_PACKAGES == 'true' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: release
     permissions:
       contents: read
       id-token: write # MCP Registry login via GitHub OIDC
