@@ -338,24 +338,26 @@ export interface FileSummary {
   note?: string;
 }
 
-export function fileSummaries(files: ModelFile[] | undefined | null, prefix = ""): FileSummary[] {
-  const out: FileSummary[] = [];
-  for (const f of files ?? []) {
+/** The creator's model files with their folder path (`parts/hull.stl`); folders themselves are left out. */
+export function walkFiles(
+  files: ModelFile[] | undefined | null,
+  prefix = "",
+): { name: string; file: ModelFile }[] {
+  return (files ?? []).flatMap((f) => {
     const name = `${prefix}${f.modelName ?? ""}`;
-    if (f.isDir || f.children?.length) {
-      out.push(...fileSummaries(f.children, `${name}/`));
-      continue;
-    }
-    if (!f.modelName) continue;
-    out.push({
-      name,
-      type: f.modelType || undefined,
-      size: fileSize(f.modelSize),
-      updated: day(f.modelUpdateTime),
-      note: oneLine(f.note),
-    });
-  }
-  return out;
+    if (f.isDir || f.children?.length) return walkFiles(f.children, `${name}/`);
+    return f.modelName ? [{ name, file: f }] : [];
+  });
+}
+
+export function fileSummaries(files: ModelFile[] | undefined | null): FileSummary[] {
+  return walkFiles(files).map(({ name, file: f }) => ({
+    name,
+    type: f.modelType || undefined,
+    size: fileSize(f.modelSize),
+    updated: day(f.modelUpdateTime),
+    note: oneLine(f.note),
+  }));
 }
 
 export interface ModelDetail extends ModelSummary {

@@ -52,11 +52,11 @@ export async function resolveUid(
   return hit.uid;
 }
 
-/** `…/collections/715374-slug` or a plain id. */
+/** `…/collections/715374-slug`, `715374-slug` or a plain id. */
 function parseCollectionId(ref: number | string): number {
   if (typeof ref === "number") return ref;
   const s = ref.trim();
-  const m = /^\d+$/.test(s) ? s : s.match(/\/collections\/(\d+)/)?.[1];
+  const m = /^\d+$/.test(s) ? s : (s.match(/\/collections\/(\d+)/)?.[1] ?? s.match(/^(\d+)-[\w-]+$/)?.[1]);
   const id = m ? Number(m) : Number.NaN;
   if (!Number.isSafeInteger(id) || id <= 0)
     throw new InputError(`"${s.slice(0, 80)}" is not a collection id or collection URL.`);

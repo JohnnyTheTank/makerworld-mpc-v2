@@ -14,7 +14,7 @@ import { pipeline } from "node:stream/promises";
 import * as z from "zod/v4";
 import { suggest } from "../lib/text.js";
 import { type FetchLike, MakerWorldApiError } from "../mw/client.js";
-import { fileSize, isHttpsOn, modelUrl } from "../mw/mappers.js";
+import { fileSize, isHttpsOn, modelUrl, walkFiles } from "../mw/mappers.js";
 import type { ModelFile } from "../mw/types.js";
 import { requireAccount } from "./account.js";
 import {
@@ -81,12 +81,12 @@ interface FlatFile {
 }
 
 /** The creator's model files without their folders. */
-export function flatFiles(files: ModelFile[] | undefined | null, prefix = ""): FlatFile[] {
-  return (files ?? []).flatMap((f) => {
-    const name = `${prefix}${f.modelName ?? ""}`;
-    if (f.isDir || f.children?.length) return flatFiles(f.children, `${name}/`);
-    return f.modelName ? [{ name, key: f.unikey || undefined, size: f.modelSize }] : [];
-  });
+export function flatFiles(files: ModelFile[] | undefined | null): FlatFile[] {
+  return walkFiles(files).map(({ name, file }) => ({
+    name,
+    key: file.unikey || undefined,
+    size: file.modelSize,
+  }));
 }
 
 /** `name.ext`, then `name (2).ext`, `name (3).ext` … */

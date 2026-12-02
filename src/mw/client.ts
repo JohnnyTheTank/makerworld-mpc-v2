@@ -205,8 +205,6 @@ export interface RequestOptions {
   query?: Record<string, string | number | boolean | undefined | null>;
   body?: unknown;
   signal?: AbortSignal;
-  /** Return the raw Response instead of parsing JSON. */
-  raw?: boolean;
   timeoutMs?: number;
   /** Keep the answer of this GET for a while (per account). */
   cache?: CacheTtl;
@@ -350,7 +348,7 @@ export class MakerWorldClient {
       if (v === undefined || v === null || v === "") continue;
       url.searchParams.set(k, String(v));
     }
-    if (opts.cache && method === "GET" && !opts.raw) {
+    if (opts.cache && method === "GET") {
       const cached = await this.cache
         .of(opts.cache)
         .getOrSet(
@@ -365,7 +363,8 @@ export class MakerWorldClient {
 
   /** Forget the cached answers of a path (with any query) after a change, so the next read shows it. */
   forget(path: string): void {
-    const prefix = `${this.cacheScope}\n${this.baseUrl}${path}`;
+    // Keys hold `URL.href`, which normalises the address (case of the host, default port).
+    const prefix = `${this.cacheScope}\n${new URL(this.baseUrl + path).href}`;
     for (const ttl of ["short", "medium", "long"] as const) this.cache.of(ttl).deletePrefix(prefix);
   }
 
@@ -456,7 +455,6 @@ export class MakerWorldClient {
           details,
         );
       }
-      if (opts.raw) return { value: res, size: 0 };
       if (res.status === 204) return { value: undefined, size: 0 };
       try {
         const text = await res.text();
@@ -720,8 +718,8 @@ export class MakerWorldClient {
     this.forget(`/design-service/design/${designId}`);
     this.forget("/design-service/favorites/");
   }
-  createCollection(c: { title: string; description?: string; status: number }, signal?: AbortSignal) {
-    return this.mine<CreatedCollection>("/design-service/my/favorites", {
+  async createCollection(c: { title: string; description?: string; status: number }, signal?: AbortSignal) {
+    const made = await this.mine<CreatedCollection>("/design-service/my/favorites", {
       method: "POST",
       body: {
         title: c.title,
@@ -733,6 +731,8 @@ export class MakerWorldClient {
       },
       signal,
     });
+    this.forget("/design-service/favorites/");
+    return made;
   }
   async updateCollection(
     id: number,
@@ -761,7 +761,7 @@ export class MakerWorldClient {
       body: { content, images: [], atCommentId: 0 },
       signal,
     });
-    this.forget("/comment-service/comment");
+    this.forget("/comment-service/commentandrating");
     return res;
   }
   async deleteComment(commentId: number, signal?: AbortSignal) {
@@ -770,7 +770,7 @@ export class MakerWorldClient {
       body: { commentId },
       signal,
     });
-    this.forget("/comment-service/comment");
+    this.forget("/comment-service/commentandrating");
   }
   async updateRating(
     ratingId: number,
