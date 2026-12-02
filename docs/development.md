@@ -68,9 +68,26 @@ State of verification (2 December 2026):
 - Not run against a live account: replying to a comment and rating update/delete. They carry the
   method, path and body the website sends.
 
-Not built yet: publishing models. The website's calls are `POST /design-user-service/my/upload`
-(presigned upload URLs), `POST /design-service/my/draft`, `PUT /my/draft/{id}`,
-`POST /my/draft/{id}/submit`; the draft body has to be recorded from a real draft first.
+Publishing models (`publish_model`, `src/tools/publish.ts`), read from the website's code on
+2 December 2026 (draft form, upload helpers; the site ships no source maps):
+
+- `POST /design-user-service/my/upload` `{useType: "makerworld/model", fileNames}` (up to 20 names,
+  the site sends `yyyy-MM-dd_<random>.<ext>`) answers `{urls, cdnPrefix}`: presigned PUT URLs. The file
+  is PUT there with `Content-Type` and `Content-Disposition: attachment; filename="…"`, without the
+  token; it is then served at the same path on the `cdnPrefix` host, without the query.
+- Pictures only: `POST /design-user-service/my/process-files`
+  `{source: "makerworld", files: [{s3Url: {url}}], options: [1]}` → `{taskId}`, polled with
+  `GET /design-user-service/my/process-files?taskId=`.
+- `POST /design-service/my/draft` (the form) → `{id}`; `PUT /design-service/my/draft/{id}` takes the
+  whole form (the site sends it with `clickWhich` save or publish); `POST …/my/draft/{id}/submit` `{}`
+  hands it to the review; `GET` reads a draft, `DELETE` deletes it.
+- Fields: `title` (≤ 50), `summary` (HTML), `categoryId`, `tags`, `license`, `cover` (URL),
+  `modelSource` (`original`), `modelFiles` (`modelName`, `modelSize`, `modelUrl`, `modelType`,
+  `unikey`, …), `designPictures` (`{name, url}`) and `realPictures` (`{name, url, isRealLifePhoto: 1}`).
+  Before publishing the website asks for at least 3 real photos (`realPictures`), at most 16 pictures
+  of each kind, a cover, title, description, category, license and one model file (≤ 1.5 GB in all).
+- Not checked live yet: the upload host (allowed: Bambu Lab hosts and `*.amazonaws.com`), creating,
+  saving and submitting a draft through the API, and the body of deleting a draft (`{}`).
 
 ## Claude Desktop extension (MCPB)
 

@@ -21,10 +21,12 @@ import type {
   ContestHit,
   CreatedCollection,
   CreatedComment,
+  CreatedDraft,
   DesignCollections,
   DesignDetail,
   DesignHit,
   DownloadInfo,
+  Draft,
   HistoryHit,
   HomepageNav,
   Instance,
@@ -34,7 +36,10 @@ import type {
   MyRating,
   Page,
   PostHit,
+  ProcessStatus,
+  ProcessTask,
   SearchConfig,
+  UploadUrls,
   UserHit,
   UserProfile,
 } from "./types.js";
@@ -232,6 +237,41 @@ export interface SearchParams extends PageParams {
   total_weight?: string;
   model_tag?: string;
 }
+
+/**
+ * Hosts the presigned upload URLs of `/my/upload` may point to: Bambu Lab's own and Amazon S3
+ * (the website hands them to a `s3Url` field). Anything else is refused before a byte is sent.
+ */
+const UPLOAD_HOSTS = [".bblmw.com", ".bambulab.com", ".bambulab.cn", ".amazonaws.com"];
+
+export function isUploadHost(url: string): boolean {
+  try {
+    const u = new URL(url);
+    return u.protocol === "https:" && UPLOAD_HOSTS.some((h) => u.hostname.endsWith(h));
+  } catch {
+    return false;
+  }
+}
+
+/** Where an uploaded file is served: the upload URL on the CDN host, without its signature. */
+export function servedUrl(uploadUrl: string, cdnPrefix?: string): string {
+  const u = new URL(uploadUrl);
+  if (cdnPrefix) {
+    try {
+      const cdn = new URL(cdnPrefix);
+      u.protocol = cdn.protocol;
+      u.hostname = cdn.hostname;
+      u.port = "";
+    } catch {
+      /* keep the upload host */
+    }
+  }
+  u.search = "";
+  return u.toString();
+}
+
+/** Uploads take longer than API calls: at least this long per file. */
+const UPLOAD_TIMEOUT_MS = 10 * 60_000;
 
 const isTimeout = (err: unknown) => (err as { name?: string })?.name === "TimeoutError";
 
@@ -788,5 +828,100 @@ export class MakerWorldClient {
   async deleteRating(ratingId: number, signal?: AbortSignal) {
     await this.mine(`/comment-service/rating/${ratingId}`, { method: "DELETE", body: { ratingId }, signal });
     this.forget("/comment-service/commentandrating");
+  }
+
+  // ---------------------------------------------------------------- account: drafts and uploads
+  // Read from the website's code on 2026-12-02 (draft form and upload helpers): presigned URLs from
+  // `/my/upload`, a PUT of the bytes, `/my/process-files` for pictures, then the draft calls. The
+  // website saves a draft by sending the whole form, so `updateDraft` takes the complete draft.
+
+  /** Presigned PUT URLs for up to 20 file names (the website's batch size). */
+  uploadUrls(fileNames: string[], signal?: AbortSignal) {
+    return this.mine<UploadUrls>("/design-user-service/my/upload", {
+      method: "POST",
+      body: { useType: "makerworld/model", fileNames },
+      signal,
+    });
+  }
+
+  /**
+   * Sends a file to a presigned upload URL. The URL carries its own signature: no token is sent,
+   * and only Bambu Lab and S3 hosts are accepted.
+   */
+  async putFile(
+    url: string,
+    body: Blob,
+    file: { name: string; contentType: string },
+    signal?: AbortSignal,
+  ): Promise<void> {
+    if (!isUploadHost(url))
+      throw new MakerWorldApiError(
+        502,
+        "",
+        "MakerWorld answered with an upload address outside Bambu Lab's file servers; nothing was uploaded.",
+      );
+    const ms = Math.max(this.timeoutMs, UPLOAD_TIMEOUT_MS);
+    const limit = withTimeout(signal, ms);
+    let res: Response;
+    try {
+      res = await this.fetchImpl(url, {
+        method: "PUT",
+        headers: {
+          "Content-Type": file.contentType,
+          "Content-Disposition": `attachment; filename="${encodeURIComponent(file.name)}"`,
+        },
+        body,
+        redirect: "error",
+        signal: limit.signal,
+      });
+    } catch (err) {
+      if (signal?.aborted) throw err;
+      throw new MakerWorldApiError(
+        0,
+        "",
+        limit.timedOut()
+          ? `Uploading ${file.name} took longer than ${Math.round(ms / 60_000)} minutes. Check the connection and retry.`
+          : `Could not upload ${file.name} (${String((err as Error)?.message ?? err)}). Check network connectivity and retry.`,
+      );
+    }
+    await res.body?.cancel().catch(() => undefined);
+    if (!res.ok)
+      throw new MakerWorldApiError(
+        res.status,
+        "",
+        `The file server refused ${file.name} with HTTP ${res.status}. Upload links are valid for a short time only; retry.`,
+      );
+  }
+
+  /** Lets MakerWorld process uploaded pictures (the website does this for every image). */
+  processFiles(uploadUrls: string[], signal?: AbortSignal) {
+    return this.mine<ProcessTask>("/design-user-service/my/process-files", {
+      method: "POST",
+      body: { source: "makerworld", files: uploadUrls.map((url) => ({ s3Url: { url } })), options: [1] },
+      signal,
+    });
+  }
+  processStatus(taskId: string | number, signal?: AbortSignal) {
+    return this.mine<ProcessStatus>("/design-user-service/my/process-files", {
+      query: { taskId },
+      signal,
+    });
+  }
+
+  draft(id: number, signal?: AbortSignal) {
+    return this.mine<Draft>(`/design-service/my/draft/${id}`, { signal });
+  }
+  createDraft(draft: Draft, signal?: AbortSignal) {
+    return this.mine<CreatedDraft>("/design-service/my/draft", { method: "POST", body: draft, signal });
+  }
+  async updateDraft(id: number, draft: Draft, signal?: AbortSignal) {
+    await this.mine(`/design-service/my/draft/${id}`, { method: "PUT", body: draft, signal });
+  }
+  /** Hands the draft to MakerWorld's review; after it the model is public. */
+  async submitDraft(id: number, signal?: AbortSignal) {
+    await this.mine(`/design-service/my/draft/${id}/submit`, { method: "POST", body: {}, signal });
+  }
+  async deleteDraft(id: number, signal?: AbortSignal) {
+    await this.mine(`/design-service/my/draft/${id}`, { method: "DELETE", body: {}, signal });
   }
 }
