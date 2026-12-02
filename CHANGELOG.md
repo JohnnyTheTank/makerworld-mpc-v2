@@ -1,6 +1,8 @@
 # Changelog — MakerWorld MCP V2
 
-## Unreleased
+## 1.0.1 — 2026-12-02
+
+Security fixes from an audit of the local server: uploads can be limited to chosen folders, and confirmations show exactly what they are about.
 
 ### Security
 
