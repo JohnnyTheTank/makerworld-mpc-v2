@@ -1,5 +1,17 @@
 # Changelog — MakerWorld MCP V2
 
+## Unreleased
+
+### Unknown arguments are reported
+
+- Every tool rejects arguments it does not know, before anything is sent to MakerWorld: `search_models {query: "clip", limt: 3}` now answers `unknown argument "limt" (it would be ignored). Did you mean "limit"?`. Before, such an argument was dropped without a word and the call ran without it. The tool list is unchanged.
+
+### Tests and documentation
+
+- Payload snapshots: known-good calls of the tools that change something (likes, follows, collections, comments, ratings, drafts) run against the fake API, and the requests they send are pinned in `test/integration/payload-snapshots.test.ts`. A change that should leave the live-checked requests alone now fails when it does not.
+- `docs/makerworld/` collects what is known about MakerWorld's undocumented API as numbered entries: quirks, bugs, API gaps, limits and calls that were never checked live. A test checks their format.
+- README: npm, MCP Registry and Glama badges; buttons for the Claude Desktop extension, Cursor and VS Code; the extension first in the Quickstart; setup for Windsurf, Codex and Goose; example prompts as a table.
+
 ## 1.0.1 — 2026-12-02
 
 Security fixes from an audit of the local server: uploads can be limited to chosen folders, and confirmations show exactly what they are about.

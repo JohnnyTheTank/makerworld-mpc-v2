@@ -12,14 +12,24 @@
     <a href="#quickstart">Quickstart</a> ·
     <a href="#tools">Tools</a> ·
     <a href="#your-account">Your account</a> ·
+    <a href="#troubleshooting">Troubleshooting</a> ·
     <a href="#faq">FAQ</a> ·
     <a href="docs/configuration.md">Configuration</a> ·
     <a href="docs/development.md">Development</a>
   </p>
   <p>
-    <a href="https://github.com/JohnnyTheTank/makerworld-mpc-v2/actions/workflows/ci.yml"><img src="https://github.com/JohnnyTheTank/makerworld-mpc-v2/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+    <a href="https://www.npmjs.com/package/makerworld-mcp"><img src="https://img.shields.io/npm/v/makerworld-mcp.svg?color=cb3837&label=npm" alt="npm version"></a>
+    <a href="https://registry.modelcontextprotocol.io/v0.1/servers?search=makerworld-mpc-v2"><img src="https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fregistry.modelcontextprotocol.io%2Fv0.1%2Fservers%2Fio.github.JohnnyTheTank%252Fmakerworld-mpc-v2%2Fversions%2Flatest&query=%24.server.version&label=MCP%20Registry&logo=modelcontextprotocol" alt="MCP Registry"></a>
     <a href="https://modelcontextprotocol.io/specification/2026-07-28"><img src="https://img.shields.io/badge/MCP_spec-2026--07--28-6e40c9?logo=modelcontextprotocol" alt="MCP spec 2026-07-28"></a>
+    <a href="https://github.com/JohnnyTheTank/makerworld-mpc-v2/actions/workflows/ci.yml"><img src="https://github.com/JohnnyTheTank/makerworld-mpc-v2/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
     <a href="LICENSE"><img src="https://img.shields.io/github/license/JohnnyTheTank/makerworld-mpc-v2" alt="MIT license"></a>
+    <a href="https://glama.ai/mcp/servers/JohnnyTheTank/makerworld-mpc-v2"><img src="https://glama.ai/mcp/servers/JohnnyTheTank/makerworld-mpc-v2/badges/score.svg" alt="MakerWorld MCP V2 server on Glama"></a>
+  </p>
+  <p>
+    <a href="https://github.com/JohnnyTheTank/makerworld-mpc-v2/releases/latest/download/makerworld-mcp.mcpb"><img src="https://img.shields.io/badge/Claude_Desktop-Download_extension-D97757?style=for-the-badge&logo=claude&logoColor=white" alt="Download the Claude Desktop extension"></a>
+    <a href="https://cursor.com/en/install-mcp?name=makerworld&config=eyJjb21tYW5kIjoibnB4IiwiYXJncyI6WyIteSIsIm1ha2Vyd29ybGQtbWNwIl19"><img src="https://custom-icon-badges.demolab.com/badge/Add_to_Cursor-000000?style=for-the-badge&logo=cursor-ai-white" alt="Add to Cursor"></a>
+    <a href="https://vscode.dev/redirect/mcp/install?name=makerworld&config=%7B%22type%22%3A%22stdio%22%2C%22command%22%3A%22npx%22%2C%22args%22%3A%5B%22-y%22%2C%22makerworld-mcp%22%5D%7D"><img src="https://custom-icon-badges.demolab.com/badge/Add_to_VS_Code-007ACC?style=for-the-badge&logo=vsc&logoColor=white" alt="Add to VS Code"></a>
+    <a href="https://insiders.vscode.dev/redirect/mcp/install?name=makerworld&config=%7B%22type%22%3A%22stdio%22%2C%22command%22%3A%22npx%22%2C%22args%22%3A%5B%22-y%22%2C%22makerworld-mcp%22%5D%7D&quality=insiders"><img src="https://custom-icon-badges.demolab.com/badge/VS_Code_Insiders-24bfa5?style=for-the-badge&logo=vsc&logoColor=white" alt="Add to VS Code Insiders"></a>
   </p>
 </div>
 
@@ -32,18 +42,26 @@
 - **Judge a model before printing**: print profiles with print time, filament and rating, the newest ratings and the comments about print problems.
 - **Look at people and collections**: what a creator published, which collections they keep, running contests.
 - **With your Bambu Lab account**: download 3MF print profiles and model files, like and collect models, follow creators, comment and rate, and upload your own models as drafts and publish them (with at least three real photos of your print, as MakerWorld requires). Public actions wait for your confirmation.
+- **Careful with MakerWorld's limits**: requests are paced and cached, so a busy conversation does not get your network blocked ([why](#troubleshooting)).
 
 ## Quickstart
 
-The server runs on your computer over stdio and needs [Node.js](https://nodejs.org) 22 or newer (`node --version`), except as a Claude Desktop extension. Searching and reading need no account and no API key; the account tools tell you how to sign in until you did ([Your account](#your-account)). There is no hosted version: see the [FAQ](#faq).
+The server runs on your computer over stdio. Searching and reading need no account and no API key; the account tools tell you how to sign in until you did ([Your account](#your-account)). There is no hosted version: see the [FAQ](#faq).
 
-**Claude Code**
+**Claude Desktop:** download [`makerworld-mcp.mcpb`](https://github.com/JohnnyTheTank/makerworld-mpc-v2/releases/latest/download/makerworld-mcp.mcpb) and open it (or drop it on *Settings → Extensions*). It brings its own Node.js and needs no config file. Its settings dialog has five fields, all optional: the account token, the download folder, your setup (text appended to the server instructions, e.g. your printer), *Confirm only through dialogs* and the request timeout. They map to the variables in [docs/configuration.md](docs/configuration.md). Without a token in the dialog, the extension uses the token stored by `makerworld-mcp login`.
+
+**Every other client** needs [Node.js](https://nodejs.org) 22 or newer (`node --version`) and starts the server with `npx -y makerworld-mcp`. In Claude Code:
 
 ```bash
 claude mcp add makerworld -- npx -y makerworld-mcp
 ```
 
-**Claude Desktop** — `claude_desktop_config.json` (Settings → Developer → Edit Config):
+Cursor and VS Code: click the buttons above, or add it by hand like the other clients:
+
+<details>
+<summary><b>Claude Desktop (config file instead of the extension)</b></summary>
+
+Settings → Developer → **Edit Config**, add to `claude_desktop_config.json` and restart Claude Desktop:
 
 ```json
 {
@@ -55,8 +73,12 @@ claude mcp add makerworld -- npx -y makerworld-mcp
   }
 }
 ```
+</details>
 
-**Cursor** — `~/.cursor/mcp.json` for all projects, or `.cursor/mcp.json` in one project:
+<details>
+<summary><b>Cursor</b></summary>
+
+`~/.cursor/mcp.json` for all projects, or `.cursor/mcp.json` in one project:
 
 ```json
 {
@@ -68,8 +90,12 @@ claude mcp add makerworld -- npx -y makerworld-mcp
   }
 }
 ```
+</details>
 
-**VS Code** — `.vscode/mcp.json` in the workspace (or *MCP: Open User Configuration* for all workspaces). VS Code uses `servers`, not `mcpServers`:
+<details>
+<summary><b>VS Code</b></summary>
+
+`.vscode/mcp.json` in the workspace (or *MCP: Open User Configuration* for all workspaces). VS Code uses `servers`, not `mcpServers`:
 
 ```json
 {
@@ -82,52 +108,97 @@ claude mcp add makerworld -- npx -y makerworld-mcp
   }
 }
 ```
+</details>
 
-**Other clients** — add a stdio server with the command `npx` and the arguments `-y makerworld-mcp`.
+<details>
+<summary><b>Windsurf</b></summary>
 
-**Claude Desktop extension** — every [release](https://github.com/JohnnyTheTank/makerworld-mpc-v2/releases/latest) attaches `makerworld-mcp.mcpb`. Opening it installs the server without Node.js or a config file. Its settings dialog has five fields, all optional: the account token, the download folder, your setup (text appended to the server instructions, e.g. your printer), *Confirm only through dialogs* and the request timeout. They map to the variables in [docs/configuration.md](docs/configuration.md). Without a token in the dialog, the extension uses the token stored by `makerworld-mcp login`.
+Add to `~/.codeium/windsurf/mcp_config.json`:
+
+```json
+{
+  "mcpServers": {
+    "makerworld": {
+      "command": "npx",
+      "args": ["-y", "makerworld-mcp"]
+    }
+  }
+}
+```
+</details>
+
+<details>
+<summary><b>Codex</b></summary>
+
+```bash
+codex mcp add makerworld -- npx -y makerworld-mcp
+```
+</details>
+
+<details>
+<summary><b>Goose</b></summary>
+
+`goose configure` → Add Extension → **Command-line Extension** → name `makerworld`, command `npx -y makerworld-mcp`.
+</details>
+
+<details>
+<summary><b>Other clients</b></summary>
+
+Add a stdio server with the command `npx` and the arguments `-y makerworld-mcp`. Clients without stdio servers cannot use it: there is no remote version ([FAQ](#faq)).
+</details>
 
 > [!TIP]
 > **Windows:** `npx` is a batch file (`npx.cmd`) there, and clients that start commands without a shell can fail with `spawn npx ENOENT`. Use `"command": "cmd"` with `"args": ["/c", "npx", "-y", "makerworld-mcp"]`, or start the server from a checkout ([Run locally](#run-locally)).
 
 ### Passing the account token
 
-The simplest way: run `makerworld-mcp login` once in a terminal ([Your account](#your-account)). It stores the token in a file only you can read, and the server picks it up from there, so the token never sits in a client's config file, which is easy to share or commit by accident.
+The simplest way: run `makerworld-mcp login` once in a terminal ([Your account](#your-account)). It stores the token in a file only you can read, and the server picks it up from there, so the token never sits in a client's config file, which is easy to share or commit by accident. The Claude Desktop extension can also keep it in the system keychain (its settings dialog).
 
 If you use a token from the browser instead, give it to the server as the environment variable `MAKERWORLD_TOKEN`:
 
-```bash
-claude mcp add --env MAKERWORLD_TOKEN=your-token makerworld -- npx -y makerworld-mcp
-```
+<details>
+<summary><b>Setup per client</b></summary>
 
-In JSON configs, add `"env": { "MAKERWORLD_TOKEN": "your-token" }` next to `"args"`. VS Code can ask for it instead of storing it:
+- **Claude Code:** `claude mcp add --env MAKERWORLD_TOKEN=your-token makerworld -- npx -y makerworld-mcp`
+- **Codex:** `codex mcp add makerworld --env MAKERWORLD_TOKEN=your-token -- npx -y makerworld-mcp`
+- **JSON configs** (Claude Desktop, Cursor, Windsurf): add `"env": { "MAKERWORLD_TOKEN": "your-token" }` next to `"args"`.
+- **VS Code** can ask for it instead of storing it:
 
-```json
-{
-  "inputs": [
-    { "type": "promptString", "id": "makerworld-token", "description": "Bambu Lab token", "password": true }
-  ],
-  "servers": {
-    "makerworld": {
-      "type": "stdio",
-      "command": "npx",
-      "args": ["-y", "makerworld-mcp"],
-      "env": { "MAKERWORLD_TOKEN": "${input:makerworld-token}" }
+  ```json
+  {
+    "inputs": [
+      { "type": "promptString", "id": "makerworld-token", "description": "Bambu Lab token", "password": true }
+    ],
+    "servers": {
+      "makerworld": {
+        "type": "stdio",
+        "command": "npx",
+        "args": ["-y", "makerworld-mcp"],
+        "env": { "MAKERWORLD_TOKEN": "${input:makerworld-token}" }
+      }
     }
   }
-}
-```
+  ```
+
+- **Goose:** add the environment variable `MAKERWORLD_TOKEN` in the extension's settings.
+</details>
 
 Never commit a config that contains the token.
 
 ## Example prompts
 
-- "Find a well-rated cable clip for a 20 mm desk edge that prints in under an hour on an A1 mini."
-- "What do people say about print problems with this model? https://makerworld.com/en/models/…"
-- "Which Gridfinity bins are trending this week, and which of them allow commercial use?"
-- "Compare the three most downloaded print profiles of this model by print time and filament."
-- "Download the best-rated profile for my P1S." (needs your account)
-- "Save this to my Workshop collection and follow the creator." (needs your account)
+| Use case | Prompt |
+| --- | --- |
+| Find a part | *"Find a well-rated cable clip for a 20 mm desk edge that prints in under an hour on an A1 mini."* |
+| Check before printing | *"What do people say about print problems with this model? https://makerworld.com/en/models/…"* |
+| Trends and licenses | *"Which Gridfinity bins are trending this week, and which of them allow commercial use?"* |
+| Compare profiles | *"Compare the three most downloaded print profiles of this model by print time and filament."* |
+| Contests | *"Which design contests are running, and what do they ask for?"* |
+| Download 🔑 | *"Download the best-rated profile for my P1S."* |
+| Organize 🔑 | *"Save this to my Workshop collection and follow the creator."* |
+| Publish 🔑 | *"Make a draft from `~/prints/key-tag.3mf` with these three photos of my print. Don't publish yet."* |
+
+🔑 needs your Bambu Lab account.
 
 ## Tools
 
@@ -334,7 +405,7 @@ Titles, descriptions, comments and profiles are written by MakerWorld users and 
 
 ## More
 
-- [Configuration](docs/configuration.md) · [Development and releases](docs/development.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [Changelog](CHANGELOG.md)
+- [Configuration](docs/configuration.md) · [Development and releases](docs/development.md) · [MakerWorld notes](docs/makerworld/README.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [Changelog](CHANGELOG.md)
 - API notes this server builds on: [Doridian/OpenBambuAPI](https://github.com/Doridian/OpenBambuAPI)
 
 ## License
