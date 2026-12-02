@@ -5,6 +5,7 @@ import { withTimeout } from "../lib/abort.js";
 import type { MakerWorldClient } from "../mw/client.js";
 import {
   commentSummary,
+  defaultProfile,
   isHttpsOn,
   modelDetail,
   modelSummary,
@@ -150,9 +151,8 @@ export function registerModelTools(env: ToolEnv) {
       const raw = await env.client().design(id, ctx.mcpReq.signal);
       const instances = raw.instances ?? [];
       if (!instances.length) throw new InputError(`Model ${id} has no print profiles.`);
-      const asked = a.profile_id ?? parseProfileIdFromUrl(a.model);
-      const wanted = asked ?? raw.defaultInstanceId;
-      const instance = instances.find((i) => i.id === wanted) ?? (asked ? undefined : instances[0]);
+      const wanted = a.profile_id ?? parseProfileIdFromUrl(a.model);
+      const instance = wanted ? instances.find((i) => i.id === wanted) : defaultProfile(raw);
       if (!instance)
         throw new InputError(
           `Model ${id} has no print profile ${wanted}. Its profiles: ${instances
@@ -160,7 +160,7 @@ export function registerModelTools(env: ToolEnv) {
             .map((i) => i.id)
             .join(", ")}${instances.length > 20 ? ", …" : ""}.`,
         );
-      const profile = profileDetail(instance, raw.defaultInstanceId);
+      const profile = profileDetail(instance, defaultProfile(raw)?.id);
       return text(profileText(profile, raw.title), { structuredContent: { model_id: id, profile } });
     }),
   );

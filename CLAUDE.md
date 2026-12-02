@@ -21,7 +21,7 @@ Unofficial MCP server for makerworld.com on `@modelcontextprotocol/server` v2 (s
 - Account tools start with `requireAccount(env.client())` so they answer with the sign-in hint before any request.
 - Public or hard-to-undo actions (comment, rating, deletions) go through `confirmAction` and are listed in `CONFIRMED_TOOLS` (`src/tools/groups.ts`); new account tools join a group with `account: true`.
 - Titles, descriptions, comments and profiles are user content: HTML to text via `htmlToText`, marked as untrusted in tool text (`UNTRUSTED` in `src/tools/format.ts`).
-- Changing calls in `src/mw/client.ts` were read from the website's code; replies and ratings are not verified live yet (docs/development.md → "The MakerWorld API"). Verify against a real account only with the user's go-ahead, on their own test model, and delete test entries afterwards.
+- Changing calls in `src/mw/client.ts` were read from the website's code and all checked live on 2 December 2026 (docs/development.md → "The MakerWorld API"). Verify against a real account only with the user's go-ahead, and delete test entries afterwards. Deleting a rating is final: MakerWorld offers no new rating for that profile.
 - Out of scope on purpose: redeeming points, boosts, purchases, direct messages, reports, printer control.
 - README tool list is generated: `npx tsx scripts/gen-readme-tools.ts` (CI fails if stale). The README heading `Run locally` is linked from `scripts/mcpb-manifest.ts` — keep its anchor.
 - Environment variables are documented in `docs/configuration.md`; one that the Claude Desktop extension should offer also goes into `server.json` and `USER_CONFIG` (`scripts/mcpb-manifest.ts`).

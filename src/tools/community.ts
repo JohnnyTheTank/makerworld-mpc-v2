@@ -191,7 +191,7 @@ export function registerCommunityTools(env: ToolEnv) {
     {
       title: "Delete comment",
       description:
-        "MakerWorld: delete one of the signed-in account's own comments or replies (comment_id) or take back one of its ratings (rating_id). Cannot be undone; the user is asked for confirmation.",
+        "MakerWorld: delete one of the signed-in account's own comments or replies (comment_id) or take back one of its ratings (rating_id). Cannot be undone, and a deleted rating cannot be given again for that print profile; the user is asked for confirmation.",
       inputSchema: z.object({
         comment_id: z.number().int().positive().optional(),
         rating_id: z.number().int().positive().optional(),
@@ -212,7 +212,7 @@ export function registerCommunityTools(env: ToolEnv) {
         : "";
       const stop = confirm(
         ctx,
-        `Delete the account's ${what} on MakerWorld? This cannot be undone.${shown}`,
+        `Delete the account's ${what} on MakerWorld? This cannot be undone.${a.rating_id ? " MakerWorld then offers no new rating for that print profile." : ""}${shown}`,
         `The ${a.comment_id ? "comment" : "rating"} was not deleted.`,
         a.user_confirmed,
       );

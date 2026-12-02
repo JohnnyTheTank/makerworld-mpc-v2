@@ -116,6 +116,8 @@ async function post(path: string, body: unknown, opts: LoginOptions): Promise<Re
     );
   }
   const text = await res.text();
+  // Sending the e-mail code answers 200 with an empty body (checked live, 2 December 2026).
+  if (res.ok && !text.trim()) return {};
   let json: Record<string, unknown> | undefined;
   try {
     json = JSON.parse(text) as Record<string, unknown>;

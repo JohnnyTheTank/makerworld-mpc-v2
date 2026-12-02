@@ -8,7 +8,7 @@ MCP server for makerworld.com on `@modelcontextprotocol/server` v2, Zod 4, Node 
 npm install
 npm run dev          # stdio server from source
 npm test             # unit and in-process integration tests against a fake MakerWorld API
-npm run e2e          # eight slow, read-only checks against the real API
+npm run e2e          # a few slow, read-only checks against the real API
 npm run lint && npm run typecheck && npm run build
 npm run inspect      # MCP Inspector on the built stdio server
 ```
@@ -56,17 +56,21 @@ Undocumented. Base `https://api.bambulab.com/v1`; the same paths exist under
 - Record a shortened answer as a fixture in `test/fixtures/` with invented people, and test against
   it.
 
-State of verification (2 December 2026):
+State of verification (2 December 2026, all against a live account):
 
-- Checked live: public reads, account reads, both download calls, like and unlike, follow and
-  unfollow, the collection calls (create, add and remove a model, rename, delete), and posting and
-  deleting a comment. Collection status 1 is private and 2 is public. Most changing calls answer
-  200 with an empty body; posting a comment answers with the whole comment, and the site's
-  `message` field is not needed.
+- Checked live: public reads, account reads, both download calls, the e-mail code sign-in, like and
+  unlike, follow and unfollow, the collection calls (create, add and remove a model, rename,
+  delete), posting a comment and a reply and deleting both, and creating, changing and deleting a
+  rating. Collection status 1 is private and 2 is public. Most changing calls answer 200 with an
+  empty body, also sending the sign-in code; posting a comment answers with the whole comment, and
+  the site's `message` field is not needed.
 - After a change, MakerWorld's read endpoints show the old state for a few seconds (`hasLike`,
   `isFollowed`, counts). A check right after a write is not a reliable test.
-- Not run against a live account: replying to a comment and rating update/delete. They carry the
-  method, path and body the website sends.
+- A deleted rating does not come back: MakerWorld then offers no rating for that print profile.
+- Answers that differ from what one would guess: comments name their author in `user`, ratings in
+  `creator`; `defaultInstanceId` can name a print profile the model no longer lists; pending
+  ratings carry the date 1970-01-01; the homepage sections "Following" and "For You" answer with no
+  models (the server opens "Following" as the following feed and leaves "For You" out).
 
 Publishing models (`publish_model`, `src/tools/publish.ts`), read from the website's code on
 2 December 2026 (draft form, upload helpers; the site ships no source maps):

@@ -735,7 +735,8 @@ export class MakerWorldClient {
   // answer 200 with an empty body, except follow (`{needSubscriptionToast}`), the membership update
   // (`{total}`) and collection create (`{id, favorites}`). Posting a comment answers with the whole
   // comment (`id`, `content`, `user`, …) and needs no `message` field; deleting it with
-  // `{commentId}` answers 200 with an empty body. Not checked live: replies and ratings.
+  // `{commentId}` answers 200 with an empty body. Replies and rating update/delete were checked
+  // live on the same day; a deleted rating is gone for good (no new one is offered for the profile).
 
   async setLike(designId: number, on: boolean, signal?: AbortSignal) {
     await this.mine(`/design-service/design/${designId}/like`, {

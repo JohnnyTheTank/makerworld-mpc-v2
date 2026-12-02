@@ -100,6 +100,13 @@ describe("e-mail code login", () => {
     expect(JSON.parse(api.calls[1]!.body)).toEqual({ account: "a@example.com", code: "123456" });
   });
 
+  it("accepts the empty answer the real service gives when it sends the code", async () => {
+    const api = fakeApi([() => new Response("", { status: 200 })]);
+    await expect(requestLoginCode("a@example.com", { fetch: api.fetch })).resolves.toBeUndefined();
+    const noToken = await loginWithCode("a@example.com", "123456", { fetch: api.fetch }).catch((e) => e);
+    expect(noToken).toBeInstanceOf(LoginError);
+  });
+
   it("explains a wrong code, two-factor accounts and a blocked network", async () => {
     const api = fakeApi(loginRoutes);
     await expect(loginWithCode("a@example.com", "000000", { fetch: api.fetch })).rejects.toThrow(
