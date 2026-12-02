@@ -1,0 +1,48 @@
+name: Deploy
+
+# Deploys the public, read-only server to Fly.io. By hand only ("Run workflow"): whether a hosted
+# instance makes sense depends on MakerWorld answering from Fly's network and on its per-IP request
+# limit (docs/development.md → Hosting). Nothing reaches Fly before lint, typecheck, build and tests
+# pass on that commit. FLY_API_TOKEN is only read in the job of the `production` environment.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-fly
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm run build
+      - run: npm test
+
+  deploy:
+    needs: verify
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: superfly/flyctl-actions/setup-flyctl@ed8efb33836e8b2096c7fd3ba1c8afe303ebbff1 # 1.6
+      # One machine only: the request budget toward MakerWorld, the rate limits and the cache live
+      # in memory. The blue-green strategy in fly.toml replaces it without downtime.
+      - run: flyctl deploy --remote-only --ha=false
+        env:
+          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+      - name: Smoke test
+        run: |
+          url=$(sed -n 's/^ *PUBLIC_URL *= *"\(.*\)"/\1/p' fly.toml)
+          scripts/smoke-test.sh "$url" "$(node -p 'require("./package.json").version')"

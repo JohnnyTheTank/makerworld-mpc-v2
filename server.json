@@ -1,0 +1,64 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.JohnnyTheTank/makerworld-mpc-v2",
+  "title": "MakerWorld MCP V2",
+  "description": "Unofficial MakerWorld server: search 3D models, compare print profiles, download, collect, rate.",
+  "repository": {
+    "url": "https://github.com/JohnnyTheTank/makerworld-mpc-v2",
+    "source": "github"
+  },
+  "websiteUrl": "https://github.com/JohnnyTheTank/makerworld-mpc-v2",
+  "icons": [
+    {
+      "src": "https://raw.githubusercontent.com/JohnnyTheTank/makerworld-mpc-v2/main/docs/assets/icon-256-light.png",
+      "mimeType": "image/png",
+      "sizes": ["256x256"],
+      "theme": "light"
+    },
+    {
+      "src": "https://raw.githubusercontent.com/JohnnyTheTank/makerworld-mpc-v2/main/docs/assets/icon-256-dark.png",
+      "mimeType": "image/png",
+      "sizes": ["256x256"],
+      "theme": "dark"
+    }
+  ],
+  "version": "0.1.0",
+  "packages": [
+    {
+      "registryType": "npm",
+      "identifier": "makerworld-mcp",
+      "version": "0.1.0",
+      "transport": {
+        "type": "stdio"
+      },
+      "environmentVariables": [
+        {
+          "name": "MAKERWORLD_TOKEN",
+          "description": "Bambu Lab account token for account features (optional; `makerworld-mcp login` stores one instead)",
+          "isRequired": false,
+          "isSecret": true
+        },
+        {
+          "name": "MW_DOWNLOAD_DIR",
+          "description": "Where download_model saves files (default ~/Downloads/makerworld)",
+          "isRequired": false
+        },
+        {
+          "name": "MW_MCP_INSTRUCTIONS",
+          "description": "Optional rules appended to the server instructions, e.g. your printer and materials",
+          "isRequired": false
+        },
+        {
+          "name": "MW_REQUIRE_ELICITATION",
+          "description": "true = comments, ratings and deletions only via the client's confirmation dialog",
+          "isRequired": false
+        },
+        {
+          "name": "MW_REQUEST_TIMEOUT_MS",
+          "description": "Timeout per MakerWorld API request in ms (default 30000)",
+          "isRequired": false
+        }
+      ]
+    }
+  ]
+}

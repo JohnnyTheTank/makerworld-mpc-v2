@@ -1,0 +1,68 @@
+{
+  "name": "makerworld-mcp",
+  "version": "0.1.0",
+  "description": "MakerWorld MCP V2: unofficial MCP server for makerworld.com — search and inspect 3D models, print profiles, creators, collections and contests; with a Bambu Lab account also downloads, your library, comments and ratings.",
+  "type": "module",
+  "license": "MIT",
+  "author": "Jonathan Hornung",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/JohnnyTheTank/makerworld-mpc-v2.git"
+  },
+  "homepage": "https://github.com/JohnnyTheTank/makerworld-mpc-v2#readme",
+  "bugs": "https://github.com/JohnnyTheTank/makerworld-mpc-v2/issues",
+  "keywords": [
+    "mcp",
+    "model-context-protocol",
+    "makerworld",
+    "bambu-lab",
+    "3d-printing",
+    "3d-models",
+    "3mf"
+  ],
+  "mcpName": "io.github.JohnnyTheTank/makerworld-mpc-v2",
+  "engines": {
+    "node": ">=22"
+  },
+  "bin": {
+    "makerworld-mcp": "dist/index.js"
+  },
+  "files": [
+    "dist",
+    "public",
+    "README.md",
+    "LICENSE",
+    "CHANGELOG.md"
+  ],
+  "scripts": {
+    "build": "tsup",
+    "build:mcpb": "tsx scripts/build-mcpb.ts",
+    "dev": "tsx src/index.ts",
+    "dev:http": "tsx src/index.ts --http",
+    "typecheck": "tsc --noEmit",
+    "lint": "biome check .",
+    "format": "biome format --write .",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "coverage": "vitest run --coverage",
+    "e2e": "vitest run --config vitest.e2e.config.ts",
+    "inspect": "npx @modelcontextprotocol/inspector node dist/index.js",
+    "prepublishOnly": "npm run build"
+  },
+  "dependencies": {
+    "@hono/node-server": "^2.1.11",
+    "@modelcontextprotocol/client": "^2.4.0",
+    "@modelcontextprotocol/server": "^2.4.0",
+    "hono": "^4.13.23",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^2.6.9",
+    "@types/node": "^26.6.11",
+    "@vitest/coverage-v8": "^5.1.2",
+    "tsup": "^9.0.0",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  }
+}

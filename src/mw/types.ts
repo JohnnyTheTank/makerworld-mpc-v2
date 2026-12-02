@@ -1,0 +1,410 @@
+/**
+ * Shapes of MakerWorld API answers, limited to the fields this server reads. The API is
+ * undocumented, so every field is optional and the mappers tolerate gaps.
+ */
+
+export interface Page<T> {
+  total?: number;
+  hits?: T[] | null;
+  hasNext?: boolean;
+}
+
+export interface Creator {
+  uid?: number;
+  name?: string;
+  handle?: string;
+  avatar?: string;
+  fanCount?: number;
+  followCount?: number;
+  certificated?: boolean;
+  level?: number;
+  isFollowed?: boolean;
+}
+
+export interface Picture {
+  name?: string;
+  url?: string;
+}
+
+export interface ModelFile {
+  modelName?: string;
+  modelSize?: number;
+  modelType?: string;
+  modelUpdateTime?: string;
+  isDir?: boolean;
+  note?: string;
+  /** Key of the file for the download call (`/design/{id}/model?key=`). */
+  unikey?: string;
+  children?: ModelFile[] | null;
+}
+
+export interface Compatibility {
+  devModelName?: string;
+  devProductName?: string;
+  nozzleDiameter?: number;
+}
+
+export interface Filament {
+  type?: string;
+  color?: string;
+  usedM?: string;
+  usedG?: string;
+}
+
+export interface Plate {
+  index?: number;
+  name?: string;
+  prediction?: number;
+  weight?: number;
+  filaments?: Filament[] | null;
+  thumbnail?: Picture;
+}
+
+export interface InstanceModelInfo {
+  f3mf?: { name?: string; size?: number };
+  compatibility?: Compatibility;
+  otherCompatibility?: Compatibility[] | null;
+  plates?: Plate[] | null;
+  projectSettings?: { layerHeight?: string; wallLoops?: string; sparseInfillDensity?: string };
+  auxiliaryBom?: Picture[] | null;
+  auxiliaryGuide?: Picture[] | null;
+  auxiliaryOther?: Picture[] | null;
+}
+
+/** A print profile ("instance"): one sliced, printable version of a model. */
+export interface Instance {
+  id?: number;
+  profileId?: number;
+  title?: string;
+  summary?: string;
+  status?: number;
+  createTime?: string;
+  publishTime?: string;
+  prediction?: number;
+  weight?: number;
+  cover?: string;
+  materialCnt?: number;
+  materialColorCnt?: number;
+  needAms?: boolean;
+  isDefault?: boolean;
+  plateCnt?: number;
+  instanceFilaments?: Filament[] | null;
+  instanceCreator?: Creator;
+  ratingScoreTotal?: number;
+  ratingCount?: number;
+  /** JSON text: stars → number of ratings. */
+  rateingInfo?: string;
+  downloadCount?: number;
+  printCount?: number;
+  isOfficial?: boolean;
+  hasZipStl?: boolean;
+  pictures?: Picture[] | null;
+  compatibility?: Compatibility;
+  otherCompatibility?: Compatibility[] | null;
+  extention?: { modelInfo?: InstanceModelInfo };
+}
+
+/** A model in a list (search, section, related, collection, user's models). */
+export interface DesignHit {
+  id?: number;
+  designType?: number;
+  title?: string;
+  slug?: string;
+  cover?: string;
+  coverUrl?: string;
+  likeCount?: number;
+  collectionCount?: number;
+  printCount?: number;
+  downloadCount?: number;
+  commentCount?: number;
+  designCreator?: Creator;
+  createTime?: string;
+  nsfw?: boolean;
+  license?: string;
+  tags?: string[] | null;
+  isStaffPicked?: boolean;
+  isExclusive?: boolean;
+  isOfficial?: boolean;
+  is_official?: boolean;
+  isPointRedeemable?: boolean;
+  is_point_redeemable?: boolean;
+  isAIGC?: boolean;
+  hasLike?: boolean;
+  hasCollect?: boolean;
+  instances?: Instance[] | null;
+}
+
+export interface Category {
+  id?: number;
+  name?: string;
+  slug?: string;
+}
+
+export interface CategoryNode extends Category {
+  desc?: string;
+  children?: CategoryNode[] | null;
+}
+
+export interface OriginalRef {
+  link?: string;
+  author?: string;
+  title?: string;
+  designId?: number;
+  license?: string;
+}
+
+export interface DesignDetail extends DesignHit {
+  summary?: string;
+  categories?: Category[] | null;
+  modelId?: string;
+  license?: string;
+  allowReCreation?: boolean;
+  originals?: OriginalRef[] | null;
+  updateTime?: string;
+  defaultInstanceId?: number;
+  isPrintable?: boolean;
+  rawModelFileDownloadCount?: number;
+  designExtension?: {
+    design_pictures?: Picture[] | null;
+    model_files?: ModelFile[] | null;
+    design_bom?: Picture[] | null;
+    design_guide?: Picture[] | null;
+    boms_needed?: boolean;
+  };
+  paidSetting?: { isPaid?: boolean };
+  pointRedeemDetail?: { price?: number };
+  contest?: { contestId?: number; contestName?: string; rank?: number };
+  instances?: Instance[] | null;
+}
+
+export interface NavItem {
+  name?: string;
+  key?: string;
+  /** 1 = personal feed, 2 = public list, 3 = following feed. */
+  type?: number;
+}
+
+export interface HomepageNav {
+  navs?: NavItem[] | null;
+}
+
+export interface FilterOption {
+  displayName?: string;
+  value?: string;
+  group?: string;
+}
+
+export interface FilterNode {
+  name?: string;
+  displayName?: string;
+  option?: FilterOption[] | null;
+  children?: FilterNode[] | null;
+}
+
+export interface SearchConfig {
+  orderBy?: Record<string, { name?: string; displayName?: string }[]>;
+  filter?: { design?: FilterNode[] | null };
+  filaments?: string[] | null;
+}
+
+export interface RatingReply {
+  id?: number;
+  content?: string;
+  creator?: Creator;
+  createTime?: string;
+}
+
+export interface CommentBody {
+  id?: number;
+  creator?: Creator;
+  content?: string;
+  score?: number;
+  images?: string[] | null;
+  replyCount?: number;
+  likeCount?: number;
+  createTime?: string;
+  successPrinted?: boolean;
+  instanceId?: number;
+  instInfo?: { id?: number; title?: string };
+  instRatingReply?: RatingReply[] | null;
+  commentReply?: RatingReply[] | null;
+  lowScoreReasons?: { reason?: string }[] | null;
+}
+
+export interface CommentHit {
+  /** 1 = comment, 2 = rating of a print profile. */
+  type?: number;
+  ratingItem?: CommentBody | null;
+  comment?: CommentBody | null;
+}
+
+export interface UserHit extends Creator {
+  createTime?: string;
+  MWCount?: { designCount?: number; myDesignDownloadCount?: number };
+}
+
+export interface UserProfile extends Creator {
+  likeCount?: number;
+  collectionCount?: number;
+  downloadCount?: number;
+  boostGained?: number;
+  favoritesCount?: number;
+  isOfficial?: boolean;
+  winContestTimes?: number;
+  featuredDesignCnt?: number;
+  personal?: {
+    bio?: string;
+    links?: string[] | null;
+    userLevel?: { level?: number };
+    designsInfo?: { id?: number; title?: string; slug?: string }[] | null;
+  };
+  MWCount?: {
+    designCount?: number;
+    myDesignDownloadCount?: number;
+    myDesignPrintCount?: number;
+    myInstanceDownloadCount?: number;
+    myInstancePrintCount?: number;
+  };
+}
+
+export interface CollectionHit {
+  id?: number;
+  title?: string;
+  slug?: string;
+  description?: string;
+  creator?: Creator;
+  likeCount?: number;
+  designCnt?: number;
+  tags?: string[] | null;
+  isDefault?: boolean;
+  /** 1 = private, 2 = public (as seen so far). */
+  status?: number;
+}
+
+export interface CommentReplies {
+  comment?: CommentBody | null;
+  replies?: RatingReply[] | null;
+}
+
+export interface ContestHit {
+  id?: number;
+  contestName?: string;
+  contestDesc?: string;
+  theme?: string;
+  themeDesc?: string;
+  startTime?: string;
+  endTime?: string;
+  publicityTime?: string;
+  /** 1 = upcoming, 2 = running, 3 = judging, 4 = ended (as seen so far). */
+  status?: number;
+  contestantsCount?: number;
+  incentiveInfo?: { rank?: number; reward?: string; count?: number }[] | null;
+  awardedDesigns?: DesignHit[] | null;
+  hotDesigns?: DesignHit[] | null;
+  specificGuideLines?: string;
+  judgingCriteria?: string;
+  isRemixOnly?: boolean;
+  allowedLicenses?: string[] | null;
+}
+
+export interface ContestDetail {
+  contest?: ContestHit | null;
+}
+
+export interface PostBody {
+  id?: number;
+  user?: Creator;
+  /** JSON text with rich-text nodes. */
+  content?: string;
+  title?: string;
+  images?: string[] | null;
+  designId?: number;
+  design?: DesignHit | null;
+  likeCount?: number;
+  commentCount?: number;
+  publishTime?: string;
+}
+
+export interface PostHit {
+  id?: string;
+  type?: number;
+  post?: { type?: number; post?: PostBody | null } | null;
+}
+
+// ------------------------------------------------------------------ account (needs a token)
+
+export interface MyProfile extends UserProfile {
+  /** Points balance. */
+  point?: number;
+  boost?: number;
+  myLikeCount?: number;
+  defaultLicense?: string;
+}
+
+export interface MyCollection {
+  id?: number;
+  title?: string;
+  /** 1 = private, 2 = public (as seen so far). */
+  status?: number;
+  isDefault?: boolean;
+  designCnt?: number;
+}
+
+export interface MyCollections {
+  total?: number;
+  hits?: MyCollection[] | null;
+  default?: MyCollection | null;
+}
+
+export interface HistoryHit {
+  design?: DesignHit | null;
+}
+
+export interface MessageCount {
+  total?: number;
+  unreadTotal?: number;
+  commentCount?: number;
+  designCount?: number;
+  systemCount?: number;
+  deviceCount?: number;
+  communityCount?: number;
+  noticeCount?: number;
+  messageCount?: number;
+  IMUnreadCount?: number;
+}
+
+export interface MyRating {
+  id?: number;
+  /** As seen so far: 1 = waiting for a rating, 2 = rated. */
+  status?: number;
+  score?: number;
+  content?: string;
+  images?: string[] | null;
+  createTime?: string;
+  latestEditTime?: string;
+  designId?: number;
+  instanceId?: number;
+  successPrinted?: boolean;
+  userCanRating?: boolean;
+  design?: { id?: number; title?: string; slug?: string } | null;
+  instance?: { id?: number; title?: string } | null;
+}
+
+export interface DesignCollections {
+  designId?: number;
+  favoritesIds?: (number | string)[] | null;
+}
+
+/** Answer of the download calls: a signed URL that is valid for a short time. */
+export interface DownloadInfo {
+  name?: string;
+  url?: string;
+}
+
+export interface CreatedCollection {
+  id?: number;
+}
+
+export interface CreatedComment {
+  id?: number;
+}

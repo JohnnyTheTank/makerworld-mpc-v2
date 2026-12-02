@@ -1,0 +1,239 @@
+import { describe, expect, it, vi } from "vitest";
+import {
+  backoffMs,
+  MakerWorldApiError,
+  MakerWorldClient,
+  parseRetryAfter,
+  ResponseCache,
+  Throttle,
+} from "../../src/mw/client.js";
+import { challenge, fakeApi, json } from "../helpers.js";
+
+function client(
+  api: ReturnType<typeof fakeApi>,
+  extra: ConstructorParameters<typeof MakerWorldClient>[0] = {},
+) {
+  return new MakerWorldClient({
+    fetch: api.fetch,
+    throttle: new Throttle({ minIntervalMs: 0 }),
+    cache: new ResponseCache(),
+    ...extra,
+  });
+}
+
+async function failure(p: Promise<unknown>): Promise<MakerWorldApiError> {
+  try {
+    await p;
+  } catch (e) {
+    if (e instanceof MakerWorldApiError) return e;
+    throw e;
+  }
+  throw new Error("expected the request to fail");
+}
+
+describe("parseRetryAfter and backoffMs", () => {
+  it("reads seconds and dates", () => {
+    expect(parseRetryAfter("7")).toBe(7000);
+    expect(parseRetryAfter("Wed, 02 Dec 2026 10:00:10 GMT", Date.parse("2026-12-02T10:00:00Z"))).toBe(10_000);
+    expect(parseRetryAfter("soon")).toBeUndefined();
+    expect(parseRetryAfter(null)).toBeUndefined();
+  });
+
+  it("doubles per attempt with jitter", () => {
+    expect(backoffMs(100, 0, () => 0.5)).toBe(100);
+    expect(backoffMs(100, 2, () => 0)).toBe(300);
+    expect(backoffMs(100, 2, () => 1)).toBe(500);
+  });
+});
+
+describe("Throttle", () => {
+  it("spaces requests", async () => {
+    vi.useFakeTimers();
+    try {
+      const t = new Throttle({ minIntervalMs: 300 });
+      const order: number[] = [];
+      const all = Promise.all([1, 2, 3].map((i) => t.turn().then(() => order.push(i))));
+      await vi.advanceTimersByTimeAsync(0);
+      expect(order).toEqual([1]);
+      await vi.advanceTimersByTimeAsync(300);
+      expect(order).toEqual([1, 2]);
+      await vi.advanceTimersByTimeAsync(300);
+      await all;
+      expect(order).toEqual([1, 2, 3]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("keeps a budget per minute: short waits are served, long ones refused", async () => {
+    vi.useFakeTimers();
+    try {
+      const t = new Throttle({ minIntervalMs: 0, maxPerMinute: 2, maxWaitMs: 20_000 });
+      await t.turn();
+      await t.turn();
+      // The third request would have to wait a minute.
+      await expect(t.turn()).rejects.toMatchObject({ name: "ThrottleBusyError", maxPerMinute: 2 });
+      await vi.advanceTimersByTimeAsync(45_000);
+      let done = false;
+      const third = t.turn().then(() => {
+        done = true;
+      });
+      await vi.advanceTimersByTimeAsync(14_000);
+      expect(done).toBe(false);
+      await vi.advanceTimersByTimeAsync(1_000);
+      await third;
+      expect(done).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("remembers a pause until it is over", () => {
+    let now = 1000;
+    const t = new Throttle({ minIntervalMs: 0, now: () => now });
+    expect(t.pausedFor()).toBe(0);
+    t.pause(5000);
+    t.pause(1000);
+    expect(t.pausedFor()).toBe(5000);
+    now += 5000;
+    expect(t.pausedFor()).toBe(0);
+  });
+});
+
+describe("MakerWorldClient", () => {
+  it("builds the URL, drops empty parameters and identifies itself", async () => {
+    const api = fakeApi([() => json({ total: 0, hits: [] })]);
+    const c = client(api, { userAgent: "makerworld-mcp/test" });
+    await c.searchModels({ keyword: "hook", orderBy: "score", limit: 5, offset: 0, licenses: undefined });
+    const call = api.calls[0]!;
+    expect(call.url).toMatch(/^https:\/\/api\.bambulab\.com\/v1\/search-service\/select\/design2\?/);
+    expect(call.query.get("keyword")).toBe("hook");
+    expect(call.query.has("licenses")).toBe(false);
+    expect(call.auth).toBeNull();
+    expect(c.authenticated).toBe(false);
+  });
+
+  it("honours a custom base URL", async () => {
+    const api = fakeApi([() => json({})]);
+    await client(api, { baseUrl: "http://localhost:9999/v1/" }).categories();
+    expect(api.calls[0]!.url).toBe("http://localhost:9999/v1/design-service/design/category");
+  });
+
+  it("turns 401 and 403 into login hints and never echoes the token", async () => {
+    const token = "secret-token-123456";
+    const api = fakeApi([() => json({ code: 2, error: `Please log in. token=${token}` }, 403)]);
+    const anon = await failure(client(api).design(1));
+    expect(anon.status).toBe(403);
+    expect(anon.message).toContain("makerworld-mcp login");
+    const authed = await failure(client(api, { token }).design(2));
+    expect(authed.message).not.toContain(token);
+    const expired = await failure(client(fakeApi([() => json({ error: "x" }, 401)]), { token }).design(3));
+    expect(expired.message).toMatch(/expired|sign in again/i);
+  });
+
+  it("pauses after a rate-limit answer and does not retry it", async () => {
+    const api = fakeApi([() => challenge(429)]);
+    const throttle = new Throttle({ minIntervalMs: 0 });
+    const c = client(api, { throttle });
+    const e = await failure(c.categories());
+    expect(e.status).toBe(429);
+    expect(api.calls).toHaveLength(1);
+    expect(throttle.pausedFor()).toBeGreaterThan(50_000);
+    const again = await failure(c.categories());
+    expect(again.message).toContain("no request was sent");
+    expect(api.calls).toHaveLength(1);
+  });
+
+  it("refuses calls beyond the budget without sending them", async () => {
+    const api = fakeApi([() => json({ id: 1 })]);
+    const c = client(api, { throttle: new Throttle({ minIntervalMs: 0, maxPerMinute: 2, maxWaitMs: 0 }) });
+    await c.design(1);
+    await c.design(2);
+    const e = await failure(c.design(3));
+    expect(e.status).toBe(429);
+    expect(e.message).toContain("at most 2 requests per minute");
+    expect(e.message).toContain("no request was sent");
+    expect(api.calls).toHaveLength(2);
+    // Cached answers cost nothing.
+    await c.design(1);
+    expect(api.calls).toHaveLength(2);
+  });
+
+  it("uses Retry-After when MakerWorld sends one", async () => {
+    const api = fakeApi([
+      () =>
+        new Response("{}", {
+          status: 429,
+          headers: { "retry-after": "5", "content-type": "application/json" },
+        }),
+    ]);
+    const throttle = new Throttle({ minIntervalMs: 0 });
+    await failure(client(api, { throttle }).categories());
+    expect(throttle.pausedFor()).toBeLessThanOrEqual(5000);
+    expect(throttle.pausedFor()).toBeGreaterThan(4000);
+  });
+
+  it("retries reads after 5xx and network errors, but not writes", async () => {
+    let n = 0;
+    const flaky = fakeApi([() => (n++ === 0 ? json({ error: "bad gateway" }, 502) : json({ id: 1 }))]);
+    expect(await client(flaky).design(1)).toEqual({ id: 1 });
+    expect(flaky.calls).toHaveLength(2);
+
+    let m = 0;
+    const net = {
+      calls: [],
+      fetch: (async () => {
+        if (m++ === 0) throw new TypeError("fetch failed");
+        return json({ id: 2 });
+      }) as typeof fetch,
+    };
+    expect(await client(net).design(2)).toEqual({ id: 2 });
+
+    const down = fakeApi([() => json({ error: "boom" }, 500)]);
+    const e = await failure(client(down).request("/x", { method: "POST", body: { a: 1 } }));
+    expect(e.status).toBe(500);
+    expect(down.calls).toHaveLength(1);
+    expect(down.calls[0]!.body).toBe('{"a":1}');
+  });
+
+  it("gives up after the retries", async () => {
+    const api = fakeApi([() => json({ error: "boom" }, 503)]);
+    const e = await failure(client(api, { retries: 1 }).categories());
+    expect(e.status).toBe(503);
+    expect(api.calls).toHaveLength(2);
+  });
+
+  it("reports answers that are not JSON", async () => {
+    const api = fakeApi([() => new Response("<html>maintenance</html>", { status: 200 })]);
+    const e = await failure(client(api, { retries: 0 }).categories());
+    expect(e.message).toMatch(/not JSON|unexpected/i);
+  });
+
+  it("times out slow requests", async () => {
+    const slow = {
+      calls: [],
+      fetch: ((_u: unknown, init?: RequestInit) =>
+        new Promise((_res, rej) => {
+          init?.signal?.addEventListener("abort", () => rej(init.signal?.reason ?? new Error("aborted")));
+        })) as typeof fetch,
+    };
+    const e = await failure(client(slow, { timeoutMs: 20, retries: 0 }).categories());
+    expect(e.message).toMatch(/timed out|did not answer/i);
+  });
+
+  it("caches per account and forgets on request", async () => {
+    const api = fakeApi([() => json({ id: 1 })]);
+    const cache = new ResponseCache();
+    const anon = client(api, { cache });
+    await anon.design(1);
+    await anon.design(1);
+    expect(api.calls).toHaveLength(1);
+    const ada = client(api, { cache, token: "token-of-ada-1234" });
+    await ada.design(1);
+    expect(api.calls).toHaveLength(2);
+    expect(ada.cacheScope).not.toContain("token-of-ada");
+    anon.forget("/design-service/design/1");
+    await anon.design(1);
+    expect(api.calls).toHaveLength(3);
+  });
+});

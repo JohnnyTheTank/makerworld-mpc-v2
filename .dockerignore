@@ -1,0 +1,14 @@
+node_modules
+dist
+build
+.env
+.env.*
+.git
+.github
+coverage
+downloads
+test
+docs
+*.log
+.scratch
+.claude
