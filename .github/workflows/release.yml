@@ -1,6 +1,7 @@
-# Publishes every GitHub release to npm and then to the MCP Registry, and attaches the Claude
-# Desktop extension (.mcpb) to the release. Nothing runs before the first GitHub release is
-# published; "Run workflow" with dry_run (the default) checks everything and publishes nothing.
+# Runs for every GitHub release: attaches the Claude Desktop extension (.mcpb) to the release and,
+# once the repository variable PUBLISH_PACKAGES is "true", publishes to npm and then to the MCP
+# Registry. Without that variable a release stays on GitHub: the npm and registry jobs are skipped.
+# "Run workflow" with dry_run (the default) checks everything and publishes nothing.
 # No stored tokens: npm Trusted Publishing and the MCP Registry both accept GitHub's OIDC identity.
 # One-time setup before the first release (docs/development.md → Releasing), on npmjs.com: package settings → Trusted Publisher → GitHub Actions with
 # repository JohnnyTheTank/makerworld-mpc-v2, workflow release.yml, environment release.
@@ -66,8 +67,11 @@ jobs:
       - run: npm run build
       - run: npm test
 
+  # Off until the repository variable PUBLISH_PACKAGES is "true" (Settings → Secrets and variables →
+  # Actions → Variables). A dry run started by hand still runs: it publishes nothing.
   npm:
     needs: verify
+    if: vars.PUBLISH_PACKAGES == 'true' || (github.event_name == 'workflow_dispatch' && inputs.dry_run)
     runs-on: ubuntu-latest
     environment: release
     permissions:
@@ -127,6 +131,7 @@ jobs:
 
   registry:
     needs: [verify, npm]
+    if: vars.PUBLISH_PACKAGES == 'true' || (github.event_name == 'workflow_dispatch' && inputs.dry_run)
     runs-on: ubuntu-latest
     permissions:
       contents: read

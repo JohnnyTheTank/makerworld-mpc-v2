@@ -78,13 +78,16 @@ A new environment variable in `server.json` needs a field in `USER_CONFIG`, or t
 
 ## Releasing
 
-Nothing has been published yet. One-time setup before the first release:
+Releases are on GitHub only so far: a release gets the `.mcpb` attached, and the `npm` and
+`registry` jobs of `release.yml` are skipped until the repository variable `PUBLISH_PACKAGES` is
+`true`. One-time setup before the first release to npm and the MCP Registry:
 
 1. npmjs.com: create the package `makerworld-mcp` (first publish by hand with `npm publish --dry-run`
    to check, then set up **Trusted Publisher** → GitHub Actions, repository
    `JohnnyTheTank/makerworld-mpc-v2`, workflow `release.yml`, environment `release`).
-2. GitHub: create the environment `release`.
-3. Remove the pre-release warning at the top of the README and set the date in `CHANGELOG.md`.
+2. GitHub: the environment `release` exists; set the repository variable `PUBLISH_PACKAGES` to
+   `true` (`gh variable set PUBLISH_PACKAGES --body true`).
+3. Remove the warning at the top of the README.
 
 Each release:
 
@@ -92,8 +95,8 @@ Each release:
    `CHANGELOG.md`.
 2. Check without publishing: `npm pack --dry-run`, `npm run build:mcpb`, and the *Release* workflow
    with `dry_run` (its default when started by hand).
-3. `gh release create vX.Y.Z` → `release.yml` publishes to npm (with provenance), attaches the
-   `.mcpb` and registers the version in the MCP Registry.
+3. `gh release create vX.Y.Z` → `release.yml` attaches the `.mcpb` and, with `PUBLISH_PACKAGES`
+   set, publishes to npm (with provenance) and registers the version in the MCP Registry.
 
 ## Contributing
 
