@@ -55,6 +55,9 @@ Undocumented. Base `https://api.bambulab.com/v1`; the same paths exist under
 - Account endpoints need the `token` cookie as `Authorization: Bearer`.
 - Record a shortened answer as a fixture in `test/fixtures/` with invented people, and test against
   it.
+- Write down what surprised you, what MakerWorld gets wrong and what you could not check live as an
+  entry in [docs/makerworld/](makerworld/README.md) (quirks, bugs, API gaps, limits, unverified
+  calls), in the same change as the code that deals with it.
 
 State of verification (2 December 2026, all against a live account):
 
@@ -64,13 +67,10 @@ State of verification (2 December 2026, all against a live account):
   rating. Collection status 1 is private and 2 is public. Most changing calls answer 200 with an
   empty body, also sending the sign-in code; posting a comment answers with the whole comment, and
   the site's `message` field is not needed.
-- After a change, MakerWorld's read endpoints show the old state for a few seconds (`hasLike`,
-  `isFollowed`, counts). A check right after a write is not a reliable test.
-- A deleted rating does not come back: MakerWorld then offers no rating for that print profile.
-- Answers that differ from what one would guess: comments name their author in `user`, ratings in
-  `creator`; `defaultInstanceId` can name a print profile the model no longer lists; pending
-  ratings carry the date 1970-01-01; the homepage sections "Following" and "For You" answer with no
-  models (the server opens "Following" as the following feed and leaves "For You" out).
+- What these checks found (delayed reads, empty answers, odd field names, the rating that cannot
+  be given again) is in [docs/makerworld/](makerworld/README.md).
+- The request each changing tool sends is pinned in `test/integration/payload-snapshots.test.ts`.
+  A change that should leave the requests alone must leave its snapshot file untouched.
 
 Publishing models (`publish_model`, `src/tools/publish.ts`), read from the website's code on
 2 December 2026 (draft form, upload helpers; the site ships no source maps):
@@ -94,8 +94,9 @@ Publishing models (`publish_model`, `src/tools/publish.ts`), read from the websi
   deleted): `/my/upload` (URLs on `or-cloud-makerworld-prod.s3.us-west-2.amazonaws.com`, served from
   `makerworld.bblmw.com`), the PUT, `process-files`, creating and saving a draft (title, HTML
   description, cover and model file were stored) and deleting it (`DELETE` with `{}`; the draft answers
-  404 afterwards). A draft without photos has no `realPictures` field in its answer.
-- Not checked live: submitting, and reading back `realPictures` (it needs real photos of a print).
+  404 afterwards). A draft without photos has no `realPictures` field (QUIRK-007).
+- Not checked live: submitting, and reading back `realPictures` (it needs real photos of a print):
+  UNCHECKED-001 and UNCHECKED-002 in [docs/makerworld/unverified.md](makerworld/unverified.md).
 
 ## Claude Desktop extension (MCPB)
 
