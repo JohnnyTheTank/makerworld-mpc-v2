@@ -66,7 +66,7 @@ Settings that affect security are described in [docs/configuration.md](docs/conf
 
 ## Verifying releases
 
-Once released, the npm package is published by GitHub Actions
+Releases are on GitHub only so far. Once the package is on npm, it is published by GitHub Actions
 ([`release.yml`](.github/workflows/release.yml)) through npm Trusted Publishing, with a signed
 [SLSA provenance](https://slsa.dev/provenance/v1) attestation that ties each version to the commit
 and workflow run that built it:
