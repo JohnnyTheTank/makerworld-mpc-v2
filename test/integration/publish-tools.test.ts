@@ -10,6 +10,7 @@ import {
   accountRoutes,
   type ConnectOptions,
   connect,
+  draftRoutes,
   type FakeApi,
   fakeApi,
   json,
@@ -33,48 +34,6 @@ function file(name: string, body = "bytes"): string {
   const path = join(dir, name);
   writeFileSync(path, body);
   return path;
-}
-
-interface Upload {
-  url: string;
-  contentType: string | null;
-  disposition: string | null;
-  auth: string | null;
-}
-
-/** The draft service and the file server, with a draft that starts as `start`. */
-function draftRoutes(start: Record<string, unknown> = fx.draft) {
-  const state = { draft: structuredClone(start) as Record<string, unknown>, uploads: [] as Upload[] };
-  const route: Route = ({ method, path, body, headers, query }) => {
-    if (method === "POST" && path === "/design-user-service/my/upload")
-      return json(fx.uploadUrls(JSON.parse(body).fileNames));
-    if (method === "PUT" && path.startsWith("/makerworld/model/")) {
-      state.uploads.push({
-        url: path,
-        contentType: headers.get("content-type"),
-        disposition: headers.get("content-disposition"),
-        auth: headers.get("authorization"),
-      });
-      return new Response("", { status: 200 });
-    }
-    if (path === "/design-user-service/my/process-files")
-      return method === "POST"
-        ? json({ taskId: "task-1" })
-        : json({ resultList: [{ status: query.get("taskId") ? "SUCCESS" : "" }] });
-    if (method === "POST" && path === "/design-service/my/draft") {
-      state.draft = { ...JSON.parse(body), id: fx.DRAFT_ID };
-      return json({ id: fx.DRAFT_ID });
-    }
-    if (path === `/design-service/my/draft/${fx.DRAFT_ID}`) {
-      if (method === "GET") return json(state.draft);
-      if (method === "PUT") state.draft = JSON.parse(body);
-      return new Response("", { status: 200 });
-    }
-    if (method === "POST" && path === `/design-service/my/draft/${fx.DRAFT_ID}/submit`)
-      return new Response("", { status: 200 });
-    return undefined;
-  };
-  return { state, route };
 }
 
 const api = (route: Route) => fakeApi([...accountRoutes, route, ...publicRoutes]);

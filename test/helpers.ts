@@ -6,6 +6,7 @@ import { ResponseCache, Throttle } from "../src/mw/client.js";
 import { createServer } from "../src/server.js";
 import * as account from "./fixtures/account.js";
 import * as data from "./fixtures/data.js";
+import * as fx from "./fixtures/publish.js";
 
 export type Route = (req: {
   method: string;
@@ -128,6 +129,65 @@ export const accountRoutes: Route[] = [
       ? new Response("FILE-BYTES", { headers: { "content-length": "10" } })
       : undefined,
 ];
+
+/**
+ * Answers every change the way the real API does (seen live, 2026-12): 200 with an empty body,
+ * except following a user, changing a model's collections and creating a collection. Put it after
+ * `accountRoutes`.
+ */
+export const writeRoutes: Route = ({ method, path, body }) => {
+  if (method === "GET") return undefined;
+  if (method === "POST" && path.startsWith("/design-user-service/my/follow/"))
+    return json({ needSubscriptionToast: false });
+  if (path === "/design-service/my/design/favoriteslist") return json({ total: 202 });
+  if (method === "POST" && path === "/design-service/my/favorites") {
+    const { title, status } = JSON.parse(body) as { title?: string; status?: number };
+    return json({ id: 777, favorites: { id: 777, title, status } });
+  }
+  return new Response("", { status: 200 });
+};
+
+export interface Upload {
+  url: string;
+  contentType: string | null;
+  disposition: string | null;
+  auth: string | null;
+}
+
+/** The draft service and the file server, with a draft that starts as `start`. */
+export function draftRoutes(start: Record<string, unknown> = fx.draft) {
+  const state = { draft: structuredClone(start) as Record<string, unknown>, uploads: [] as Upload[] };
+  const route: Route = ({ method, path, body, headers, query }) => {
+    if (method === "POST" && path === "/design-user-service/my/upload")
+      return json(fx.uploadUrls(JSON.parse(body).fileNames));
+    if (method === "PUT" && path.startsWith("/makerworld/model/")) {
+      state.uploads.push({
+        url: path,
+        contentType: headers.get("content-type"),
+        disposition: headers.get("content-disposition"),
+        auth: headers.get("authorization"),
+      });
+      return new Response("", { status: 200 });
+    }
+    if (path === "/design-user-service/my/process-files")
+      return method === "POST"
+        ? json({ taskId: "task-1" })
+        : json({ resultList: [{ status: query.get("taskId") ? "SUCCESS" : "" }] });
+    if (method === "POST" && path === "/design-service/my/draft") {
+      state.draft = { ...JSON.parse(body), id: fx.DRAFT_ID };
+      return json({ id: fx.DRAFT_ID });
+    }
+    if (path === `/design-service/my/draft/${fx.DRAFT_ID}`) {
+      if (method === "GET") return json(state.draft);
+      if (method === "PUT") state.draft = JSON.parse(body);
+      return new Response("", { status: 200 });
+    }
+    if (method === "POST" && path === `/design-service/my/draft/${fx.DRAFT_ID}/submit`)
+      return new Response("", { status: 200 });
+    return undefined;
+  };
+  return { state, route };
+}
 
 /** Answer of a fake client to a confirmation dialog (`elicitation/create`). */
 export type Elicit = (message: string) => {

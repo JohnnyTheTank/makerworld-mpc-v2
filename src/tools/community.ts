@@ -9,6 +9,7 @@ import type { MakerWorldClient } from "../mw/client.js";
 import { dialogTitle, modelUrl } from "../mw/mappers.js";
 import type { MyRating } from "../mw/types.js";
 import { requireAccount } from "./account.js";
+import { toolInput } from "./input.js";
 import {
   bullet,
   confirmAction,
@@ -71,12 +72,14 @@ export function registerCommunityTools(env: ToolEnv) {
       title: "Post comment",
       description:
         "MakerWorld: post a public comment on a model with the signed-in account, or reply to a comment (reply_to: comment id from list_comments). Plain text. The comment appears under the user's name; the user is asked for confirmation. Show the user the exact text first.",
-      inputSchema: z.object({
-        model: modelRef,
-        text: z.string().trim().min(1).max(2000).describe("The comment, plain text."),
-        reply_to: z.number().int().positive().optional().describe("Comment id to reply to."),
-        user_confirmed: userConfirmed,
-      }),
+      inputSchema: toolInput(
+        z.object({
+          model: modelRef,
+          text: z.string().trim().min(1).max(2000).describe("The comment, plain text."),
+          reply_to: z.number().int().positive().optional().describe("Comment id to reply to."),
+          user_confirmed: userConfirmed,
+        }),
+      ),
       annotations: PUBLIC_WRITE,
     },
     safe(async (a, ctx) => {
@@ -114,24 +117,26 @@ export function registerCommunityTools(env: ToolEnv) {
       title: "Rate print profile",
       description:
         "MakerWorld: rate a print profile with 1–5 stars and an optional text, or change the account's rating. MakerWorld allows a rating only for profiles the account downloaded or printed; list_my_library (kind: ratings) lists them with rating_id. Pass rating_id, or profile_id. The rating is public under the user's name; the user is asked for confirmation.",
-      inputSchema: z.object({
-        rating_id: z.number().int().positive().optional().describe("From list_my_library (kind: ratings)."),
-        profile_id: z.number().int().positive().optional().describe("Print profile, instead of rating_id."),
-        stars: z.number().int().min(1).max(5),
-        text: z
-          .string()
-          .trim()
-          .max(2000)
-          .optional()
-          .describe(
-            "Public review text, plain text. Omit to keep the current text of a changed rating; an empty string removes it.",
-          ),
-        printed: z
-          .boolean()
-          .optional()
-          .describe("The print succeeded (default: the current value of a changed rating, else true)."),
-        user_confirmed: userConfirmed,
-      }),
+      inputSchema: toolInput(
+        z.object({
+          rating_id: z.number().int().positive().optional().describe("From list_my_library (kind: ratings)."),
+          profile_id: z.number().int().positive().optional().describe("Print profile, instead of rating_id."),
+          stars: z.number().int().min(1).max(5),
+          text: z
+            .string()
+            .trim()
+            .max(2000)
+            .optional()
+            .describe(
+              "Public review text, plain text. Omit to keep the current text of a changed rating; an empty string removes it.",
+            ),
+          printed: z
+            .boolean()
+            .optional()
+            .describe("The print succeeded (default: the current value of a changed rating, else true)."),
+          user_confirmed: userConfirmed,
+        }),
+      ),
       annotations: PUBLIC_WRITE,
     },
     safe(async (a, ctx) => {
@@ -192,11 +197,13 @@ export function registerCommunityTools(env: ToolEnv) {
       title: "Delete comment",
       description:
         "MakerWorld: delete one of the signed-in account's own comments or replies (comment_id) or take back one of its ratings (rating_id). Cannot be undone, and a deleted rating cannot be given again for that print profile; the user is asked for confirmation.",
-      inputSchema: z.object({
-        comment_id: z.number().int().positive().optional(),
-        rating_id: z.number().int().positive().optional(),
-        user_confirmed: userConfirmed,
-      }),
+      inputSchema: toolInput(
+        z.object({
+          comment_id: z.number().int().positive().optional(),
+          rating_id: z.number().int().positive().optional(),
+          user_confirmed: userConfirmed,
+        }),
+      ),
       annotations: PUBLIC_WRITE,
     },
     safe(async (a, ctx) => {

@@ -17,6 +17,7 @@ import {
   publicRoutes,
   type Route,
   SIGNED_URL,
+  writeRoutes,
 } from "../helpers.js";
 
 let session: Awaited<ReturnType<typeof connect>> | undefined;
@@ -30,18 +31,7 @@ afterEach(async () => {
   rmSync(dir, { recursive: true, force: true });
 });
 
-/**
- * Answers every change the way the real API does (seen live, 2026-12): 200 with an empty body,
- * except following a user and changing a model's collections. Overrides come first.
- */
-const writes: Route = ({ method, path }) => {
-  if (method === "GET") return undefined;
-  if (method === "POST" && path.startsWith("/design-user-service/my/follow/"))
-    return json({ needSubscriptionToast: false });
-  if (path === "/design-service/my/design/favoriteslist") return json({ total: 202 });
-  return new Response("", { status: 200 });
-};
-const api = (...first: Route[]) => fakeApi([...first, ...accountRoutes, writes, ...publicRoutes]);
+const api = (...first: Route[]) => fakeApi([...first, ...accountRoutes, writeRoutes, ...publicRoutes]);
 
 async function start(a: FakeApi, opts: ConnectOptions = {}) {
   session = await connect(a, { token: TOKEN, ...opts, env: { MW_DOWNLOAD_DIR: dir, ...opts.env } });

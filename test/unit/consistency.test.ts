@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { ACCOUNT_TOOLS, CONFIRMED_TOOLS, TOOL_GROUPS } from "../../src/tools/groups.js";
 import { OUTPUT_SHAPES } from "../../src/tools/output.js";
-import { connect } from "../helpers.js";
+import { connect, fakeApi } from "../helpers.js";
 
 const root = new URL("../../", import.meta.url);
 const readJson = (file: string) => JSON.parse(readFileSync(new URL(file, root), "utf8"));
@@ -30,6 +30,34 @@ describe("tool lists", () => {
         CONFIRMED_TOOLS.filter((t) => !ACCOUNT_TOOLS.has(t)),
         "confirmed tools outside the account groups",
       ).toEqual([]);
+    } finally {
+      await s.close();
+    }
+  });
+});
+
+describe("tool inputs", () => {
+  it("every tool rejects an unknown argument before it sends a request", async () => {
+    const api = fakeApi([]);
+    const s = await connect(api, { token: "tok-123456" });
+    try {
+      for (const { name } of (await s.client.listTools()).tools) {
+        const res = await s.call(name, { __unknown_argument: 1 });
+        expect(res.isError, name).toBe(true);
+        expect(res.text, name).toContain('unknown argument "__unknown_argument"');
+      }
+      expect(api.calls, "requests to MakerWorld").toEqual([]);
+    } finally {
+      await s.close();
+    }
+  });
+
+  it("an unknown argument comes with the closest known one", async () => {
+    const s = await connect(fakeApi([]));
+    try {
+      const res = await s.call("search_models", { query: "clip", limt: 3 });
+      expect(res.isError).toBe(true);
+      expect(res.text).toContain('Did you mean "limit"?');
     } finally {
       await s.close();
     }
