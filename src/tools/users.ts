@@ -4,6 +4,7 @@ import { fold } from "../lib/text.js";
 import type { MakerWorldClient } from "../mw/client.js";
 import { collectionSummary, modelSummary, userDetail } from "../mw/mappers.js";
 import { collectionLine, modelLine, userText } from "./format.js";
+import { toolInput } from "./input.js";
 import {
   InputError,
   limitArg,
@@ -72,7 +73,7 @@ export function registerUserTools(env: ToolEnv) {
       title: "Get user",
       description:
         "MakerWorld: a user's public profile with bio, links, follower and model counts, received downloads, prints, likes and boosts, and pinned models.",
-      inputSchema: z.object({ user: userRef }),
+      inputSchema: toolInput(z.object({ user: userRef })),
       annotations: READ,
     },
     safe(async (a, ctx) => {
@@ -88,7 +89,7 @@ export function registerUserTools(env: ToolEnv) {
     {
       title: "List a user's models",
       description: "MakerWorld: the models a user has published, newest first.",
-      inputSchema: z.object({ user: userRef, limit: limitArg(50, 10), offset: offsetArg }),
+      inputSchema: toolInput(z.object({ user: userRef, limit: limitArg(50, 10), offset: offsetArg })),
       annotations: READ,
     },
     safe(async (a, ctx) => {
@@ -115,15 +116,17 @@ export function registerUserTools(env: ToolEnv) {
       title: "Get collection",
       description:
         "MakerWorld: the models in a public collection (pass collection), or the public collections of a user (pass user).",
-      inputSchema: z.object({
-        collection: z
-          .union([z.number().int().positive(), z.string().min(1).max(300)])
-          .optional()
-          .describe("Collection id or URL."),
-        user: userRef.optional(),
-        limit: limitArg(50, 10),
-        offset: offsetArg,
-      }),
+      inputSchema: toolInput(
+        z.object({
+          collection: z
+            .union([z.number().int().positive(), z.string().min(1).max(300)])
+            .optional()
+            .describe("Collection id or URL."),
+          user: userRef.optional(),
+          limit: limitArg(50, 10),
+          offset: offsetArg,
+        }),
+      ),
       annotations: READ,
     },
     safe(async (a, ctx) => {

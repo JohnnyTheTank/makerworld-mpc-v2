@@ -20,6 +20,7 @@ import {
   UNTRUSTED,
   userLine,
 } from "./format.js";
+import { toolInput } from "./input.js";
 import {
   bullet,
   InputError,
@@ -146,53 +147,55 @@ export function registerDiscoveryTools(env: ToolEnv) {
       title: "Search models",
       description:
         "MakerWorld: search 3D models by keyword, or list the models of a category without one. Filters cover license, age, printer, nozzle, print time, filament weight and colour count. Returns id, title, creator, license and counts per model; get_model has the details.",
-      inputSchema: z.object({
-        query: z
-          .string()
-          .max(200)
-          .optional()
-          .describe("Search words. Omit to list models (e.g. of a category)."),
-        sort: z
-          .enum(Object.keys(SORTS) as [keyof typeof SORTS, ...(keyof typeof SORTS)[]])
-          .optional()
-          .describe(
-            "Default: relevance with a query, trending without. 'random' works without a query only.",
-          ),
-        category: z
-          .union([z.number().int().positive(), z.string().max(80)])
-          .optional()
-          .describe("Category id or name, e.g. 903 or 'Test Models' (see list_categories)."),
-        licenses: z.array(z.enum(LICENSES)).max(8).optional().describe("Any of these licenses."),
-        published_within_days: z.number().int().min(1).max(3650).optional(),
-        printer: z
-          .string()
-          .max(60)
-          .optional()
-          .describe("Has a print profile for this printer, e.g. 'A1 mini', 'P1S', 'X1 Carbon'."),
-        // Models often send the number 0.4 for a field in mm: both forms are accepted.
-        nozzle_mm: z
-          .union([z.enum(["0.2", "0.4", "0.6", "0.8"]), z.literal([0.2, 0.4, 0.6, 0.8])])
-          .optional()
-          .describe("Nozzle diameter in mm."),
-        multicolor: z
-          .boolean()
-          .optional()
-          .describe("true: multi-colour profiles only; false: single-colour only."),
-        min_print_minutes: z.number().int().min(1).optional(),
-        max_print_minutes: z.number().int().min(1).optional(),
-        min_weight_g: z.number().int().min(1).optional(),
-        max_weight_g: z.number().int().min(1).optional(),
-        feature: z
-          .enum(Object.keys(FEATURES) as [keyof typeof FEATURES, ...(keyof typeof FEATURES)[]])
-          .optional()
-          .describe("Only models with this label."),
-        kind: z
-          .enum(["3d", "laser"])
-          .optional()
-          .describe("3D-print models (default) or laser & cutting models."),
-        limit: limitArg(50, 10),
-        offset: offsetArg,
-      }),
+      inputSchema: toolInput(
+        z.object({
+          query: z
+            .string()
+            .max(200)
+            .optional()
+            .describe("Search words. Omit to list models (e.g. of a category)."),
+          sort: z
+            .enum(Object.keys(SORTS) as [keyof typeof SORTS, ...(keyof typeof SORTS)[]])
+            .optional()
+            .describe(
+              "Default: relevance with a query, trending without. 'random' works without a query only.",
+            ),
+          category: z
+            .union([z.number().int().positive(), z.string().max(80)])
+            .optional()
+            .describe("Category id or name, e.g. 903 or 'Test Models' (see list_categories)."),
+          licenses: z.array(z.enum(LICENSES)).max(8).optional().describe("Any of these licenses."),
+          published_within_days: z.number().int().min(1).max(3650).optional(),
+          printer: z
+            .string()
+            .max(60)
+            .optional()
+            .describe("Has a print profile for this printer, e.g. 'A1 mini', 'P1S', 'X1 Carbon'."),
+          // Models often send the number 0.4 for a field in mm: both forms are accepted.
+          nozzle_mm: z
+            .union([z.enum(["0.2", "0.4", "0.6", "0.8"]), z.literal([0.2, 0.4, 0.6, 0.8])])
+            .optional()
+            .describe("Nozzle diameter in mm."),
+          multicolor: z
+            .boolean()
+            .optional()
+            .describe("true: multi-colour profiles only; false: single-colour only."),
+          min_print_minutes: z.number().int().min(1).optional(),
+          max_print_minutes: z.number().int().min(1).optional(),
+          min_weight_g: z.number().int().min(1).optional(),
+          max_weight_g: z.number().int().min(1).optional(),
+          feature: z
+            .enum(Object.keys(FEATURES) as [keyof typeof FEATURES, ...(keyof typeof FEATURES)[]])
+            .optional()
+            .describe("Only models with this label."),
+          kind: z
+            .enum(["3d", "laser"])
+            .optional()
+            .describe("3D-print models (default) or laser & cutting models."),
+          limit: limitArg(50, 10),
+          offset: offsetArg,
+        }),
+      ),
       annotations: READ,
     },
     safe(async (a, ctx) => {
@@ -248,15 +251,17 @@ export function registerDiscoveryTools(env: ToolEnv) {
       title: "Browse homepage sections",
       description:
         "MakerWorld: list the models of a homepage section such as Trending, a top-level category or a current campaign. Without a section it lists the sections.",
-      inputSchema: z.object({
-        section: z
-          .string()
-          .max(80)
-          .optional()
-          .describe("Section name or key, e.g. 'Trending' or 'Toys & Games'."),
-        limit: limitArg(50, 10),
-        offset: offsetArg,
-      }),
+      inputSchema: toolInput(
+        z.object({
+          section: z
+            .string()
+            .max(80)
+            .optional()
+            .describe("Section name or key, e.g. 'Trending' or 'Toys & Games'."),
+          limit: limitArg(50, 10),
+          offset: offsetArg,
+        }),
+      ),
       annotations: READ,
     },
     safe(async (a, ctx) => {
@@ -306,7 +311,7 @@ export function registerDiscoveryTools(env: ToolEnv) {
     {
       title: "List categories",
       description: "MakerWorld: the category tree (ids and names) for the category filter of search_models.",
-      inputSchema: z.object({}),
+      inputSchema: toolInput(z.object({})),
       annotations: READ,
     },
     safe(async (_a, ctx) => {
@@ -337,11 +342,13 @@ export function registerDiscoveryTools(env: ToolEnv) {
       title: "Search users",
       description:
         "MakerWorld: find creators and other users by name or handle. Returns uid, handle and follower count.",
-      inputSchema: z.object({
-        query: z.string().min(1).max(100),
-        limit: limitArg(30, 10),
-        offset: offsetArg,
-      }),
+      inputSchema: toolInput(
+        z.object({
+          query: z.string().min(1).max(100),
+          limit: limitArg(30, 10),
+          offset: offsetArg,
+        }),
+      ),
       annotations: READ,
     },
     safe(async (a, ctx) => {
@@ -365,12 +372,14 @@ export function registerDiscoveryTools(env: ToolEnv) {
       title: "Search collections",
       description:
         "MakerWorld: find public collections (user-curated lists of models) by keyword. get_collection lists the models of one.",
-      inputSchema: z.object({
-        query: z.string().min(1).max(100),
-        sort: z.enum(["relevance", "newest", "followers"]).optional(),
-        limit: limitArg(30, 10),
-        offset: offsetArg,
-      }),
+      inputSchema: toolInput(
+        z.object({
+          query: z.string().min(1).max(100),
+          sort: z.enum(["relevance", "newest", "followers"]).optional(),
+          limit: limitArg(30, 10),
+          offset: offsetArg,
+        }),
+      ),
       annotations: READ,
     },
     safe(async (a, ctx) => {
@@ -399,7 +408,7 @@ export function registerDiscoveryTools(env: ToolEnv) {
       title: "List contests",
       description:
         "MakerWorld: design contests, newest first, with status, dates, number of entries and prizes. get_contest has the rules and the winning models.",
-      inputSchema: z.object({ limit: limitArg(20, 5), offset: offsetArg }),
+      inputSchema: toolInput(z.object({ limit: limitArg(20, 5), offset: offsetArg })),
       annotations: READ,
     },
     safe(async (a, ctx) => {
@@ -423,7 +432,7 @@ export function registerDiscoveryTools(env: ToolEnv) {
       title: "Get contest",
       description:
         "MakerWorld: one contest with its theme, rules, judging criteria, prizes and the awarded models once results are out.",
-      inputSchema: z.object({ contest_id: z.number().int().positive() }),
+      inputSchema: toolInput(z.object({ contest_id: z.number().int().positive() })),
       annotations: READ,
     },
     safe(async (a, ctx) => {
@@ -462,11 +471,13 @@ export function registerDiscoveryTools(env: ToolEnv) {
       title: "Search community posts",
       description:
         "MakerWorld: search community posts (makes, questions, showcases) by keyword. Returns author, text, counts and the linked model.",
-      inputSchema: z.object({
-        query: z.string().min(1).max(100),
-        limit: limitArg(30, 10),
-        offset: offsetArg,
-      }),
+      inputSchema: toolInput(
+        z.object({
+          query: z.string().min(1).max(100),
+          limit: limitArg(30, 10),
+          offset: offsetArg,
+        }),
+      ),
       annotations: READ,
     },
     safe(async (a, ctx) => {

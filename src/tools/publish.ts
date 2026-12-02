@@ -21,6 +21,7 @@ import { dialogTitle, fileSize, htmlToText, modelUrl, oneLine } from "../mw/mapp
 import type { Draft, DraftModelFile, DraftPicture } from "../mw/types.js";
 import { requireAccount } from "./account.js";
 import { LICENSES, resolveCategory } from "./discovery.js";
+import { toolInput } from "./input.js";
 import {
   bullet,
   confirmAction,
@@ -330,25 +331,34 @@ export function registerPublishTools(env: ToolEnv) {
       title: "Publish model",
       description:
         "MakerWorld: upload a model of the signed-in account. create_draft makes a private draft from local files (absolute paths) and details; update_draft (draft_id) changes details and adds files; submit (draft_id) hands a complete draft to MakerWorld's review, after which the model is public (asks the user); delete_draft deletes a draft (asks the user). Publishing needs at least 3 photos: real photos of a printed copy taken by the user. Renders, screenshots and generated images go to renders, never to photos; MakerWorld removes models that pass them off as photos and can suspend the account.",
-      inputSchema: z.object({
-        action: z.enum(["create_draft", "update_draft", "submit", "delete_draft"]),
-        draft_id: z
-          .number()
-          .int()
-          .positive()
-          .optional()
-          .describe("For update_draft, submit and delete_draft."),
-        title: z.string().trim().min(1).max(MAX_TITLE).optional(),
-        description: z.string().trim().min(1).max(20_000).optional().describe("Plain text."),
-        category_id: z.number().int().positive().optional().describe("From list_categories (a subcategory)."),
-        tags: z.array(z.string().trim().min(1).max(40)).max(20).optional(),
-        license: z.enum(LICENSES).optional(),
-        files: pathList("Model files (3MF, STL, STEP, …) to add."),
-        cover: z.string().min(1).max(1000).optional().describe("Cover image, 4:3 (replaces the cover)."),
-        photos: pathList("Real photos of a printed copy, taken by the user (JPG, PNG, WEBP, GIF; ≤ 30 MB)."),
-        renders: pathList("Other pictures: renders, screenshots, drawings."),
-        user_confirmed: userConfirmed,
-      }),
+      inputSchema: toolInput(
+        z.object({
+          action: z.enum(["create_draft", "update_draft", "submit", "delete_draft"]),
+          draft_id: z
+            .number()
+            .int()
+            .positive()
+            .optional()
+            .describe("For update_draft, submit and delete_draft."),
+          title: z.string().trim().min(1).max(MAX_TITLE).optional(),
+          description: z.string().trim().min(1).max(20_000).optional().describe("Plain text."),
+          category_id: z
+            .number()
+            .int()
+            .positive()
+            .optional()
+            .describe("From list_categories (a subcategory)."),
+          tags: z.array(z.string().trim().min(1).max(40)).max(20).optional(),
+          license: z.enum(LICENSES).optional(),
+          files: pathList("Model files (3MF, STL, STEP, …) to add."),
+          cover: z.string().min(1).max(1000).optional().describe("Cover image, 4:3 (replaces the cover)."),
+          photos: pathList(
+            "Real photos of a printed copy, taken by the user (JPG, PNG, WEBP, GIF; ≤ 30 MB).",
+          ),
+          renders: pathList("Other pictures: renders, screenshots, drawings."),
+          user_confirmed: userConfirmed,
+        }),
+      ),
       annotations: PUBLIC_WRITE,
     },
     safe(async (a, ctx) => {

@@ -17,6 +17,7 @@ import { type FetchLike, MakerWorldApiError } from "../mw/client.js";
 import { defaultProfile, fileSize, isHttpsOn, modelUrl, walkFiles } from "../mw/mappers.js";
 import type { ModelFile } from "../mw/types.js";
 import { requireAccount } from "./account.js";
+import { toolInput } from "./input.js";
 import {
   bullet,
   InputError,
@@ -236,20 +237,27 @@ export function registerDownloadTools(env: ToolEnv) {
       title: "Download model",
       description:
         "MakerWorld: download a file of a model to this computer and return its path. Without file: the 3MF of a print profile (profile_id, default: the model's default profile), ready to open in Bambu Studio or OrcaSlicer. With file: one of the creator's model files (STL, STEP, …) by its name from get_model. Counts as a download on MakerWorld. Needs the signed-in account.",
-      inputSchema: z.object({
-        model: modelRef,
-        profile_id: z
-          .number()
-          .int()
-          .positive()
-          .optional()
-          .describe("Print profile; default: the model's default profile."),
-        file: z.string().min(1).max(300).optional().describe("Name of a model file as listed by get_model."),
-        overwrite: z
-          .boolean()
-          .optional()
-          .describe("Replace an existing file of the same name (default: keep both)."),
-      }),
+      inputSchema: toolInput(
+        z.object({
+          model: modelRef,
+          profile_id: z
+            .number()
+            .int()
+            .positive()
+            .optional()
+            .describe("Print profile; default: the model's default profile."),
+          file: z
+            .string()
+            .min(1)
+            .max(300)
+            .optional()
+            .describe("Name of a model file as listed by get_model."),
+          overwrite: z
+            .boolean()
+            .optional()
+            .describe("Replace an existing file of the same name (default: keep both)."),
+        }),
+      ),
       annotations: {
         readOnlyHint: false,
         destructiveHint: false,

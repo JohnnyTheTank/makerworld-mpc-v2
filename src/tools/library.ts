@@ -9,6 +9,7 @@ import type { MakerWorldClient } from "../mw/client.js";
 import { collectionUrl, dialogTitle, modelUrl } from "../mw/mappers.js";
 import type { MyCollection } from "../mw/types.js";
 import { requireAccount } from "./account.js";
+import { toolInput } from "./input.js";
 import { resolveUid } from "./users.js";
 import {
   bullet,
@@ -61,10 +62,12 @@ export function registerLibraryTools(env: ToolEnv) {
       title: "Like model",
       description:
         "MakerWorld: like a model with the signed-in account, or take the like back (liked: false). The like is public on the model.",
-      inputSchema: z.object({
-        model: modelRef,
-        liked: z.boolean().optional().describe("false removes the like (default true)."),
-      }),
+      inputSchema: toolInput(
+        z.object({
+          model: modelRef,
+          liked: z.boolean().optional().describe("false removes the like (default true)."),
+        }),
+      ),
       annotations: WRITE,
     },
     safe(async (a, ctx) => {
@@ -84,11 +87,13 @@ export function registerLibraryTools(env: ToolEnv) {
       title: "Save to collection",
       description:
         "MakerWorld: put a model into one of the signed-in account's collections, or take it out (remove: true). Without collection_id the account's default collection is used. Collection ids: list_my_library (kind: collections); new collections: manage_collection.",
-      inputSchema: z.object({
-        model: modelRef,
-        collection_id: collectionId.optional().describe("Own collection; default: the default collection."),
-        remove: z.boolean().optional().describe("true takes the model out of the collection."),
-      }),
+      inputSchema: toolInput(
+        z.object({
+          model: modelRef,
+          collection_id: collectionId.optional().describe("Own collection; default: the default collection."),
+          remove: z.boolean().optional().describe("true takes the model out of the collection."),
+        }),
+      ),
       annotations: WRITE,
     },
     safe(async (a, ctx) => {
@@ -132,14 +137,16 @@ export function registerLibraryTools(env: ToolEnv) {
       title: "Manage collection",
       description:
         "MakerWorld: create, change or delete a collection of the signed-in account. action: create (title, optional description, private), update (collection_id and the fields to change), delete (collection_id; the models themselves stay; asks the user for confirmation). Collections are public unless private is true.",
-      inputSchema: z.object({
-        action: z.enum(["create", "update", "delete"]),
-        collection_id: collectionId.optional().describe("For update and delete."),
-        title: z.string().trim().min(1).max(100).optional(),
-        description: z.string().trim().max(2000).optional(),
-        private: z.boolean().optional().describe("true: only the account sees the collection."),
-        user_confirmed: userConfirmed,
-      }),
+      inputSchema: toolInput(
+        z.object({
+          action: z.enum(["create", "update", "delete"]),
+          collection_id: collectionId.optional().describe("For update and delete."),
+          title: z.string().trim().min(1).max(100).optional(),
+          description: z.string().trim().max(2000).optional(),
+          private: z.boolean().optional().describe("true: only the account sees the collection."),
+          user_confirmed: userConfirmed,
+        }),
+      ),
       annotations: PUBLIC_WRITE,
     },
     safe(async (a, ctx) => {
@@ -214,10 +221,12 @@ export function registerLibraryTools(env: ToolEnv) {
       title: "Follow user",
       description:
         "MakerWorld: follow a creator with the signed-in account, or stop following (follow: false). New models of followed creators appear in list_my_library (kind: following).",
-      inputSchema: z.object({
-        user: userRef,
-        follow: z.boolean().optional().describe("false stops following (default true)."),
-      }),
+      inputSchema: toolInput(
+        z.object({
+          user: userRef,
+          follow: z.boolean().optional().describe("false stops following (default true)."),
+        }),
+      ),
       annotations: WRITE,
     },
     safe(async (a, ctx) => {

@@ -13,6 +13,7 @@ import {
   thumbnail,
 } from "../mw/mappers.js";
 import { commentLine, modelLine, modelText, profileText } from "./format.js";
+import { toolInput } from "./input.js";
 import {
   InputError,
   limitArg,
@@ -90,27 +91,29 @@ export function registerModelTools(env: ToolEnv) {
       title: "Get model",
       description:
         "MakerWorld: one model with description, license, creator, counts, categories, tags, file list, image URLs and its print profiles (printer, print time, filament, rating). include_image adds the cover picture to the result.",
-      inputSchema: z.object({
-        model: modelRef,
-        profiles: z
-          .number()
-          .int()
-          .min(0)
-          .max(30)
-          .optional()
-          .describe("How many print profiles to list (default 5, most downloaded first)."),
-        description_chars: z
-          .number()
-          .int()
-          .min(0)
-          .max(20_000)
-          .optional()
-          .describe("Longest description to return (default 4000; 0 leaves it out)."),
-        include_image: z
-          .boolean()
-          .optional()
-          .describe("true adds the cover image (a small JPEG) for looking at the model."),
-      }),
+      inputSchema: toolInput(
+        z.object({
+          model: modelRef,
+          profiles: z
+            .number()
+            .int()
+            .min(0)
+            .max(30)
+            .optional()
+            .describe("How many print profiles to list (default 5, most downloaded first)."),
+          description_chars: z
+            .number()
+            .int()
+            .min(0)
+            .max(20_000)
+            .optional()
+            .describe("Longest description to return (default 4000; 0 leaves it out)."),
+          include_image: z
+            .boolean()
+            .optional()
+            .describe("true adds the cover image (a small JPEG) for looking at the model."),
+        }),
+      ),
       annotations: READ,
     },
     safe(async (a, ctx) => {
@@ -135,15 +138,17 @@ export function registerModelTools(env: ToolEnv) {
       title: "Get print profile",
       description:
         "MakerWorld: one print profile of a model (a sliced 3MF for a printer): printer and other printers it is sliced for, plates, print time, filaments, slicer settings, rating distribution and the uploader's notes. Without profile_id it returns the model's default profile.",
-      inputSchema: z.object({
-        model: modelRef,
-        profile_id: z
-          .number()
-          .int()
-          .positive()
-          .optional()
-          .describe("Profile id from get_model (the number after #profileId- in a URL)."),
-      }),
+      inputSchema: toolInput(
+        z.object({
+          model: modelRef,
+          profile_id: z
+            .number()
+            .int()
+            .positive()
+            .optional()
+            .describe("Profile id from get_model (the number after #profileId- in a URL)."),
+        }),
+      ),
       annotations: READ,
     },
     safe(async (a, ctx) => {
@@ -170,12 +175,14 @@ export function registerModelTools(env: ToolEnv) {
     {
       title: "List related models",
       description: "MakerWorld: models similar to a model, or the remixes made from it.",
-      inputSchema: z.object({
-        model: modelRef,
-        relation: z.enum(["similar", "remixes"]).optional().describe("Default: similar."),
-        limit: limitArg(50, 10),
-        offset: offsetArg,
-      }),
+      inputSchema: toolInput(
+        z.object({
+          model: modelRef,
+          relation: z.enum(["similar", "remixes"]).optional().describe("Default: similar."),
+          limit: limitArg(50, 10),
+          offset: offsetArg,
+        }),
+      ),
       annotations: READ,
     },
     safe(async (a, ctx) => {
@@ -204,13 +211,15 @@ export function registerModelTools(env: ToolEnv) {
       title: "List comments and ratings",
       description:
         "MakerWorld: comments and print-profile ratings of a model, with stars, text, reported print issues, like and reply counts and the first replies.",
-      inputSchema: z.object({
-        model: modelRef,
-        kind: z.enum(["all", "comments", "ratings"]).optional(),
-        sort: z.enum(["top", "most_liked", "newest", "most_replies"]).optional().describe("Default: top."),
-        limit: limitArg(30, 10),
-        offset: offsetArg,
-      }),
+      inputSchema: toolInput(
+        z.object({
+          model: modelRef,
+          kind: z.enum(["all", "comments", "ratings"]).optional(),
+          sort: z.enum(["top", "most_liked", "newest", "most_replies"]).optional().describe("Default: top."),
+          limit: limitArg(30, 10),
+          offset: offsetArg,
+        }),
+      ),
       annotations: READ,
     },
     safe(async (a, ctx) => {

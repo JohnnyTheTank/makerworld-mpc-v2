@@ -5,6 +5,7 @@ import { LOGIN_HINT, MakerWorldApiError, type MakerWorldClient } from "../mw/cli
 import { day, modelSummary, oneLine, profileSummary, userDetail } from "../mw/mappers.js";
 import type { MyCollection, MyRating } from "../mw/types.js";
 import { modelLine, profileLine, userText } from "./format.js";
+import { toolInput } from "./input.js";
 import { bullet, limitArg, listResult, n, offsetArg, READ, safe, type ToolEnv, text } from "./util.js";
 
 /** Stops a tool before its first request when the server has no account. */
@@ -69,7 +70,7 @@ export function registerAccountTools(env: ToolEnv) {
       title: "Who am I",
       description:
         "MakerWorld: the signed-in account with name, handle, uid, points, boosts, follower and model counts, and the number of unread notifications.",
-      inputSchema: z.object({}),
+      inputSchema: toolInput(z.object({})),
       annotations: READ,
     },
     safe(async (_a, ctx) => {
@@ -116,11 +117,13 @@ export function registerAccountTools(env: ToolEnv) {
       title: "List my models",
       description:
         "MakerWorld: the signed-in account's own uploads as a list: published models (kind: published, the default), drafts that are not yet public (drafts), or print profiles added to own or other people's models (print_profiles).",
-      inputSchema: z.object({
-        kind: z.enum(["published", "drafts", "print_profiles"]).optional(),
-        limit: limitArg(50, 20),
-        offset: offsetArg,
-      }),
+      inputSchema: toolInput(
+        z.object({
+          kind: z.enum(["published", "drafts", "print_profiles"]).optional(),
+          limit: limitArg(50, 20),
+          offset: offsetArg,
+        }),
+      ),
       annotations: READ,
     },
     safe(async (a, ctx) => {
@@ -160,11 +163,13 @@ export function registerAccountTools(env: ToolEnv) {
       title: "List my library",
       description:
         "MakerWorld: the signed-in account's library as a list: liked models (kind: liked, the default), own collections with their ids for save_to_collection (collections), recently viewed models (history), new models of followed creators (following), or given ratings and print profiles that wait for one, with ids for rate_print_profile (ratings).",
-      inputSchema: z.object({
-        kind: z.enum(["liked", "collections", "history", "following", "ratings"]).optional(),
-        limit: limitArg(50, 20),
-        offset: offsetArg,
-      }),
+      inputSchema: toolInput(
+        z.object({
+          kind: z.enum(["liked", "collections", "history", "following", "ratings"]).optional(),
+          limit: limitArg(50, 20),
+          offset: offsetArg,
+        }),
+      ),
       annotations: READ,
     },
     safe(async (a, ctx) => {
