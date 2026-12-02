@@ -22,6 +22,7 @@
 - `delete_comment` shows the rating it is about to take back.
 - Resource template `makerworld://users/{uid}`.
 - `publish_model` (account): creates a private draft from local model files, a cover, photos of the print and renders; changes a draft and adds files (`update_draft`); hands a complete draft to MakerWorld's review (`submit`, asks for confirmation); deletes a draft (`delete_draft`, asks for confirmation). Submitting needs at least 3 real photos of a printed copy, as MakerWorld does; renders are a separate input and never count as photos.
+- Tried live: uploading, creating and saving a draft, and deleting it. Submitting has not been tried live yet.
 
 ### Project
 

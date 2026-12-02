@@ -221,10 +221,19 @@ function emptyDraft(): Draft {
 const withUrl = <T extends { url?: string }>(list: T[] | null | undefined) =>
   (list ?? []).filter((p) => p.url);
 const modelFiles = (d: Draft) => (d.modelFiles ?? []).filter((f) => !f.isDir && f.modelUrl);
+/**
+ * Photos of the print: `realPictures`, and pictures marked `isRealLifePhoto` should MakerWorld
+ * return them among the others. A draft without photos has no `realPictures` field at all (live).
+ */
+const photosOf = (d: Draft) => [
+  ...withUrl(d.realPictures),
+  ...withUrl(d.designPictures).filter((p) => p.isRealLifePhoto === 1),
+];
+const rendersOf = (d: Draft) => withUrl(d.designPictures).filter((p) => p.isRealLifePhoto !== 1);
 
 /** What MakerWorld's form asks for before it publishes (the website's checks, 2026-12). */
 export function missingForPublish(d: Draft): string[] {
-  const photos = withUrl(d.realPictures).length;
+  const photos = photosOf(d).length;
   return [
     !d.title?.trim() && "title",
     !htmlToText(d.summary ?? "").trim() && "description",
@@ -235,7 +244,7 @@ export function missingForPublish(d: Draft): string[] {
     photos < MIN_PHOTOS &&
       `photos (${photos} of at least ${MIN_PHOTOS} real photos of a printed copy; renders do not count)`,
     photos > MAX_PICTURES && `photos (at most ${MAX_PICTURES})`,
-    withUrl(d.designPictures).length > MAX_PICTURES && `renders (at most ${MAX_PICTURES})`,
+    rendersOf(d).length > MAX_PICTURES && `renders (at most ${MAX_PICTURES})`,
   ].filter((x): x is string => !!x);
 }
 
@@ -246,8 +255,8 @@ function draftFacts(id: number, d: Draft) {
     url: draftUrl(id),
     title: d.title?.trim() || null,
     model_files: modelFiles(d).map((f) => f.modelName ?? ""),
-    photos: withUrl(d.realPictures).length,
-    renders: withUrl(d.designPictures).length,
+    photos: photosOf(d).length,
+    renders: rendersOf(d).length,
     has_cover: !!d.cover,
     missing,
     ready_to_publish: missing.length === 0,
@@ -423,8 +432,8 @@ export function registerPublishTools(env: ToolEnv) {
           throw new InputError(`The draft already has a model file named "${f.name}". Rename the file.`);
         names.add(f.name.toLowerCase());
       }
-      const photos = withUrl(base.realPictures).length + (a.photos?.length ?? 0);
-      const renders = withUrl(base.designPictures).length + (a.renders?.length ?? 0);
+      const photos = photosOf(base).length + (a.photos?.length ?? 0);
+      const renders = rendersOf(base).length + (a.renders?.length ?? 0);
       if (photos > MAX_PICTURES || renders > MAX_PICTURES)
         throw new InputError(
           `MakerWorld takes at most ${MAX_PICTURES} photos and ${MAX_PICTURES} renders per model.`,

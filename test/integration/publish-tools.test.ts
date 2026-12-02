@@ -290,6 +290,24 @@ describe("publish_model: submit and delete", () => {
     expect(writes(a)).toEqual([]);
   });
 
+  it("counts photos that MakerWorld returns among the other pictures", async () => {
+    const { route } = draftRoutes({
+      ...fx.completeDraft,
+      realPictures: undefined,
+      designPictures: [
+        ...fx.completeDraft.realPictures,
+        { name: "render.png", url: "https://makerworld.bblmw.com/r.png" },
+      ],
+    });
+    const s = await start(api(route));
+    const res = await s.call("publish_model", {
+      action: "update_draft",
+      draft_id: fx.DRAFT_ID,
+      title: "Key Tag",
+    });
+    expect(res.structured).toMatchObject({ photos: 3, renders: 1, ready_to_publish: true });
+  });
+
   it("asks for confirmation, then saves and submits a complete draft", async () => {
     const { state, route } = draftRoutes(fx.completeDraft);
     const a = api(route);

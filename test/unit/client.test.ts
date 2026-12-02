@@ -1,10 +1,12 @@
 import { describe, expect, it, vi } from "vitest";
 import {
   backoffMs,
+  isUploadHost,
   MakerWorldApiError,
   MakerWorldClient,
   parseRetryAfter,
   ResponseCache,
+  servedUrl,
   Throttle,
 } from "../../src/mw/client.js";
 import { challenge, fakeApi, json } from "../helpers.js";
@@ -359,5 +361,35 @@ describe("MakerWorldClient error paths", () => {
       client({ ...slow, fetch: honouring }, { timeoutMs: 20, retries: 0 }).categories(),
     );
     expect(e.message).toContain("did not answer within");
+  });
+});
+
+describe("uploads", () => {
+  it("accepts Bambu Lab hosts and S3 buckets over https only", () => {
+    for (const ok of [
+      "https://or-cloud-makerworld-prod.s3.us-west-2.amazonaws.com/makerworld/model/a.3mf?X-Amz-Signature=1",
+      "https://bucket.s3.amazonaws.com/a.png",
+      "https://makerworld.bblmw.com/makerworld/model/a.png",
+    ])
+      expect(isUploadHost(ok), ok).toBe(true);
+    for (const bad of [
+      "http://or-cloud-makerworld-prod.s3.us-west-2.amazonaws.com/a",
+      "https://evil.example.com/a",
+      "https://lambda-url.us-east-1.on.aws/a",
+      "https://ec2-1-2-3-4.compute.amazonaws.com/a",
+      "https://bblmw.com.evil.example/a",
+      "not a url",
+    ])
+      expect(isUploadHost(bad), bad).toBe(false);
+  });
+
+  it("serves an upload from the CDN host without its signature", () => {
+    expect(
+      servedUrl(
+        "https://or-cloud-makerworld-prod.s3.us-west-2.amazonaws.com/makerworld/model/20261202/1/a.3mf?X-Amz-Signature=x",
+        "https://makerworld.bblmw.com",
+      ),
+    ).toBe("https://makerworld.bblmw.com/makerworld/model/20261202/1/a.3mf");
+    expect(servedUrl("https://b.s3.amazonaws.com/x.png?sig=1", "")).toBe("https://b.s3.amazonaws.com/x.png");
   });
 });

@@ -239,15 +239,20 @@ export interface SearchParams extends PageParams {
 }
 
 /**
- * Hosts the presigned upload URLs of `/my/upload` may point to: Bambu Lab's own and Amazon S3
- * (the website hands them to a `s3Url` field). Anything else is refused before a byte is sent.
+ * Hosts the presigned upload URLs of `/my/upload` may point to: Bambu Lab's own, and Amazon S3
+ * buckets (seen live 2026-12-02: `or-cloud-makerworld-prod.s3.us-west-2.amazonaws.com`). Anything
+ * else is refused before a byte is sent.
  */
-const UPLOAD_HOSTS = [".bblmw.com", ".bambulab.com", ".bambulab.cn", ".amazonaws.com"];
+const UPLOAD_HOSTS = [".bblmw.com", ".bambulab.com", ".bambulab.cn"];
+const S3_HOST = /^[a-z0-9.-]+\.s3[.-](?:[a-z0-9-]+\.)*amazonaws\.com$/;
 
 export function isUploadHost(url: string): boolean {
   try {
     const u = new URL(url);
-    return u.protocol === "https:" && UPLOAD_HOSTS.some((h) => u.hostname.endsWith(h));
+    return (
+      u.protocol === "https:" &&
+      (UPLOAD_HOSTS.some((h) => u.hostname.endsWith(h)) || S3_HOST.test(u.hostname))
+    );
   } catch {
     return false;
   }

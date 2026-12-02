@@ -86,8 +86,12 @@ Publishing models (`publish_model`, `src/tools/publish.ts`), read from the websi
   `unikey`, …), `designPictures` (`{name, url}`) and `realPictures` (`{name, url, isRealLifePhoto: 1}`).
   Before publishing the website asks for at least 3 real photos (`realPictures`), at most 16 pictures
   of each kind, a cover, title, description, category, license and one model file (≤ 1.5 GB in all).
-- Not checked live yet: the upload host (allowed: Bambu Lab hosts and `*.amazonaws.com`), creating,
-  saving and submitting a draft through the API, and the body of deleting a draft (`{}`).
+- Checked live on 2 December 2026 with the user's go-ahead (test draft created, read back and
+  deleted): `/my/upload` (URLs on `or-cloud-makerworld-prod.s3.us-west-2.amazonaws.com`, served from
+  `makerworld.bblmw.com`), the PUT, `process-files`, creating and saving a draft (title, HTML
+  description, cover and model file were stored) and deleting it (`DELETE` with `{}`; the draft answers
+  404 afterwards). A draft without photos has no `realPictures` field in its answer.
+- Not checked live: submitting, and reading back `realPictures` (it needs real photos of a print).
 
 ## Claude Desktop extension (MCPB)
 
