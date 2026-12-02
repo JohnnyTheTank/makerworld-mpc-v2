@@ -26,9 +26,6 @@
 > [!NOTE]
 > Community project, not affiliated with Bambu Lab. MakerWorld has no public API: this server uses the API of the website and the Bambu Handy app, which can change or stop working without notice.
 
-> [!WARNING]
-> Version 0.2.0 is on GitHub only and not on npm yet, so the `npx makerworld-mcp` commands below do not work yet. Until then, install the Claude Desktop extension from the [latest release](https://github.com/JohnnyTheTank/makerworld-mpc-v2/releases/latest) or run the server from a checkout ([Run locally](#run-locally)). Replies, ratings and submitting a model for publication follow the website's own requests but have not been tried against a live account yet; see the [changelog](CHANGELOG.md).
-
 ## What you can do
 
 - **Find models** with the site's own filters: printer, print time, filament weight, license, category, time range.
@@ -39,35 +36,6 @@
 ## Quickstart
 
 The server runs on your computer over stdio and needs [Node.js](https://nodejs.org) 22 or newer (`node --version`), except as a Claude Desktop extension. Searching and reading need no account and no API key; the account tools tell you how to sign in until you did ([Your account](#your-account)). There is no hosted version: see the [FAQ](#faq).
-
-> [!IMPORTANT]
-> **Before the npm release** (now): `npx -y makerworld-mcp` does not work yet. Build the server from a checkout instead:
->
-> ```bash
-> git clone https://github.com/JohnnyTheTank/makerworld-mpc-v2.git
-> cd makerworld-mpc-v2
-> npm ci && npm run build
-> pwd   # the absolute path to use below
-> ```
->
-> In every client snippet below, replace `npx -y makerworld-mcp` with `node /absolute/path/to/makerworld-mpc-v2/dist/index.js` (on Windows e.g. `C:/Users/you/makerworld-mpc-v2/dist/index.js`; forward slashes work and need no escaping in JSON). Use an absolute path: clients start the server from a folder of their own, and most do not expand `~`. For example:
->
-> ```bash
-> claude mcp add makerworld -- node /absolute/path/to/makerworld-mpc-v2/dist/index.js
-> ```
->
-> ```json
-> {
->   "mcpServers": {
->     "makerworld": {
->       "command": "node",
->       "args": ["/absolute/path/to/makerworld-mpc-v2/dist/index.js"]
->     }
->   }
-> }
-> ```
->
-> The terminal commands work the same way: `node dist/index.js login` instead of `npx -y makerworld-mcp login`. After `git pull`, run `npm ci && npm run build` again and restart your client. Or skip all this and install the Claude Desktop extension below.
 
 **Claude Code**
 
@@ -120,7 +88,7 @@ claude mcp add makerworld -- npx -y makerworld-mcp
 **Claude Desktop extension** — every [release](https://github.com/JohnnyTheTank/makerworld-mpc-v2/releases/latest) attaches `makerworld-mcp.mcpb`. Opening it installs the server without Node.js or a config file. Its settings dialog has five fields, all optional: the account token, the download folder, your setup (text appended to the server instructions, e.g. your printer), *Confirm only through dialogs* and the request timeout. They map to the variables in [docs/configuration.md](docs/configuration.md). Without a token in the dialog, the extension uses the token stored by `makerworld-mcp login`.
 
 > [!TIP]
-> **Windows:** `npx` is a batch file (`npx.cmd`) there, and clients that start commands without a shell can fail with `spawn npx ENOENT`. Use `"command": "cmd"` with `"args": ["/c", "npx", "-y", "makerworld-mcp"]`, or the `node …\dist\index.js` form above.
+> **Windows:** `npx` is a batch file (`npx.cmd`) there, and clients that start commands without a shell can fail with `spawn npx ENOENT`. Use `"command": "cmd"` with `"args": ["/c", "npx", "-y", "makerworld-mcp"]`, or start the server from a checkout ([Run locally](#run-locally)).
 
 ### Passing the account token
 
@@ -270,7 +238,7 @@ Account tools (🔑 above) need a sign-in. Sign in once:
 npx -y makerworld-mcp login
 ```
 
-(From a checkout before the npm release: `node dist/index.js login`.) The command asks for the e-mail address of your Bambu Lab account, has Bambu Lab send a code to it and stores the token that the code buys in a file readable by you only. It never asks for your password. Restart your MCP client afterwards. `npx -y makerworld-mcp status` shows where the token comes from (without showing it) and checks it with MakerWorld, `npx -y makerworld-mcp logout` removes the file.
+The command asks for the e-mail address of your Bambu Lab account, has Bambu Lab send a code to it and stores the token that the code buys in a file readable by you only. It never asks for your password. Restart your MCP client afterwards. `npx -y makerworld-mcp status` shows where the token comes from (without showing it) and checks it with MakerWorld, `npx -y makerworld-mcp logout` removes the file.
 
 Where the token file is:
 
@@ -281,9 +249,6 @@ Where the token file is:
 | Any system | `$MW_CONFIG_DIR/token.json` when `MW_CONFIG_DIR` is set; it wins over both |
 
 The server looks for the file with *its own* environment. If you set `MW_CONFIG_DIR` or `XDG_CONFIG_HOME` in your shell for `login`, set the same variable in the client's config too, or the server looks in the default place. A `MAKERWORLD_TOKEN` in the environment always wins over the file.
-
-> [!NOTE]
-> The e-mail code sign-in follows the community documentation of the Bambu Lab account API and has not been run against a live account yet (see the [changelog](CHANGELOG.md)). If it fails, the token of the browser session below works in any case.
 
 Accounts with two-factor authentication, and networks from which Bambu Lab blocks scripted sign-ins, use the token of the browser session instead: sign in on makerworld.com, open the developer tools → Application → Cookies → `makerworld.com`, copy the value of the cookie named `token` and set it as `MAKERWORLD_TOKEN` ([Passing the account token](#passing-the-account-token)).
 
@@ -309,11 +274,28 @@ node dist/index.js            # stdio; waits for a client, logs to stderr
 node dist/index.js status     # or login, logout, --help
 ```
 
-Point your client at `node /absolute/path/to/makerworld-mpc-v2/dist/index.js` as shown in the [Quickstart](#quickstart). All settings are environment variables: [docs/configuration.md](docs/configuration.md). To try settings from a file, copy `.env.example` to `.env` and start the server with `node --env-file=.env dist/index.js`; nothing reads `.env` on its own.
+Point your client at `node /absolute/path/to/makerworld-mpc-v2/dist/index.js` instead of `npx -y makerworld-mcp` (on Windows e.g. `C:/Users/you/makerworld-mpc-v2/dist/index.js`; forward slashes work and need no escaping in JSON). Use an absolute path (`pwd` prints it): clients start the server from a folder of their own, and most do not expand `~`. For example:
+
+```bash
+claude mcp add makerworld -- node /absolute/path/to/makerworld-mpc-v2/dist/index.js
+```
+
+```json
+{
+  "mcpServers": {
+    "makerworld": {
+      "command": "node",
+      "args": ["/absolute/path/to/makerworld-mpc-v2/dist/index.js"]
+    }
+  }
+}
+```
+
+The terminal commands work the same way: `node dist/index.js login` instead of `npx -y makerworld-mcp login`. After `git pull`, run `npm ci && npm run build` again and restart your client. All settings are environment variables: [docs/configuration.md](docs/configuration.md). To try settings from a file, copy `.env.example` to `.env` and start the server with `node --env-file=.env dist/index.js`; nothing reads `.env` on its own.
 
 ## Troubleshooting
 
-**Where are the logs?** The server writes to stderr only (stdout carries the protocol). On start it prints one line such as `[makerworld-mcp] 0.2.0 ready on stdio (public data only)`, or `(with account)` when it found a token. Where clients show stderr:
+**Where are the logs?** The server writes to stderr only (stdout carries the protocol). On start it prints one line such as `[makerworld-mcp] 1.0.0 ready on stdio (public data only)`, or `(with account)` when it found a token. Where clients show stderr:
 
 - **Claude Code**: `/mcp` shows the server's state; start `claude --debug` for its output.
 - **Claude Desktop**: `~/Library/Logs/Claude/mcp-server-makerworld.log` on macOS, `%APPDATA%\Claude\logs\mcp-server-makerworld.log` on Windows (Settings → Developer also opens the folder; the extension's log is there too).
