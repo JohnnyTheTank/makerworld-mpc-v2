@@ -84,16 +84,42 @@ export function logout(config: Config, io: Pick<CliIo, "print">): number {
   return 0;
 }
 
-/** `makerworld-mcp status`: says whether a token is configured, without showing it. */
-export function status(config: Config, io: Pick<CliIo, "print">): number {
+/**
+ * `makerworld-mcp status`: says whether a token is configured, without showing it, and checks a
+ * configured one with a single request. Returns 1 when MakerWorld refuses the token.
+ */
+export async function status(config: Config, io: Pick<CliIo, "print" | "fetch">): Promise<number> {
   const stored = readStoredToken(config.configDir);
+  const token = config.token ?? stored?.token;
   if (config.token) io.print("Account: token from MAKERWORLD_TOKEN.");
   else if (stored)
     io.print(
       `Account: token from ${tokenFile(config.configDir)}${stored.expiresAt ? `, valid until ${stored.expiresAt.slice(0, 10)}` : ""}.`,
     );
   else io.print("Account: none. Public data works; run `makerworld-mcp login` for account features.");
-  return 0;
+  if (!token) return 0;
+  try {
+    const me = await new MakerWorldClient({
+      token,
+      baseUrl: config.baseUrl,
+      fetch: io.fetch,
+      userAgent: `makerworld-mcp/${config.version}`,
+    }).myProfile();
+    io.print(
+      `MakerWorld accepts it: signed in as ${me.handle ? `@${me.handle}` : (me.name ?? `uid ${me.uid}`)}.`,
+    );
+    return 0;
+  } catch (e) {
+    const status = (e as { status?: number }).status;
+    if (status === 401 || status === 403) {
+      io.print(
+        `MakerWorld refuses the token (expired or revoked). Run \`makerworld-mcp login\` again${config.token ? " or replace MAKERWORLD_TOKEN" : ""}.`,
+      );
+      return 1;
+    }
+    io.print(`The token could not be checked: ${(e as Error).message}`);
+    return 0;
+  }
 }
 
 export async function runCommand(name: "login" | "logout" | "status", config: Config): Promise<number> {

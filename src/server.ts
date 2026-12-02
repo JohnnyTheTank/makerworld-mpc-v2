@@ -6,7 +6,7 @@ import { type McpRequestContext, McpServer, ResourceTemplate } from "@modelconte
 import * as z from "zod/v4";
 import { type Config, REPO_URL } from "./config.js";
 import { MakerWorldClient, type ResponseCache, type Throttle } from "./mw/client.js";
-import { modelDetail } from "./mw/mappers.js";
+import { modelDetail, userDetail } from "./mw/mappers.js";
 import { registerAccountTools } from "./tools/account.js";
 import { registerCommunityTools } from "./tools/community.js";
 import { registerDiscoveryTools } from "./tools/discovery.js";
@@ -141,6 +141,27 @@ function registerResources(server: McpServer, env: ToolEnv) {
       const model = modelDetail(await env.client().design(parseModelId(String(id))), { profiles: 10 });
       return {
         contents: [{ uri: uri.href, mimeType: "application/json", text: JSON.stringify(model, null, 1) }],
+      };
+    },
+  );
+  server.registerResource(
+    "user",
+    new ResourceTemplate("makerworld://users/{uid}", { list: undefined }),
+    {
+      title: "MakerWorld user",
+      description: "A user's public profile as JSON.",
+      mimeType: "application/json",
+    },
+    async (uri, { uid }) => {
+      // Resource template variables are free text: accept only numeric user ids.
+      const id = Number(String(uid));
+      if (!/^\d+$/.test(String(uid)) || !Number.isSafeInteger(id) || id <= 0)
+        throw new Error(
+          `"${String(uid).slice(0, 40)}" is not a user id (uid). get_user finds a uid by handle.`,
+        );
+      const user = userDetail(await env.client().userProfile(id));
+      return {
+        contents: [{ uri: uri.href, mimeType: "application/json", text: JSON.stringify(user, null, 1) }],
       };
     },
   );

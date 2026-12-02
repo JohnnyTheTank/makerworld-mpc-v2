@@ -1,10 +1,14 @@
 # Keeps the SHA-pinned GitHub Actions and npm dependencies current (security updates included).
+# cooldown: new versions wait a week before Dependabot proposes them, so a compromised or broken
+# release is usually yanked before it reaches this repository. Security updates are not delayed.
 version: 2
 updates:
   - package-ecosystem: github-actions
     directory: /
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 7
     groups:
       actions:
         patterns: ["*"]
@@ -12,6 +16,17 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 7
     groups:
-      minor-and-patch:
+      # What users install: reviewed on their own.
+      production:
+        dependency-type: production
         update-types: [minor, patch]
+      development:
+        dependency-type: development
+        update-types: [minor, patch]
+    ignore:
+      # Types follow the lowest supported Node (engines: >=22).
+      - dependency-name: "@types/node"
+        update-types: [version-update:semver-major]

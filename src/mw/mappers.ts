@@ -50,6 +50,9 @@ function replaceUntilStable(s: string, pattern: RegExp, replacement: string): st
 }
 
 const BLOCKS = /<(script|style|iframe|svg)\b[\s\S]*?<\/\1\s*>/gi;
+/** Most HTML read for a limited text, and for an unlimited one. */
+const MIN_HTML_INPUT = 20_000;
+const MAX_HTML_INPUT = 100_000;
 const TAG = /<[^>]*>/g;
 
 /**
@@ -59,7 +62,10 @@ const TAG = /<[^>]*>/g;
  */
 export function htmlToText(html: string | undefined | null, maxChars = 0): string {
   if (!html) return "";
-  let s = replaceUntilStable(html, BLOCKS, "")
+  // The lazy patterns below scan to the end for every unclosed tag; cutting the input first keeps
+  // a hostile description (thousands of unclosed tags) from blocking the server for seconds.
+  const cap = maxChars > 0 ? Math.max(maxChars * 8, MIN_HTML_INPUT) : MAX_HTML_INPUT;
+  let s = replaceUntilStable(html.length > cap ? html.slice(0, cap) : html, BLOCKS, "")
     .replace(
       /<a\b[^>]*?href\s*=\s*["']([^"']*)["'][^>]*>([\s\S]*?)<\/a>/gi,
       (_m, href: string, label: string) => {
@@ -81,6 +87,24 @@ export function htmlToText(html: string | undefined | null, maxChars = 0): strin
     .trim();
   if (maxChars > 0 && s.length > maxChars) return `${s.slice(0, maxChars).trimEnd()}…`;
   return s;
+}
+
+/**
+ * Titles, names, handles and tags on one line: they are printed inside list lines, where a line
+ * break written by a user could pass for a line of the server's own text.
+ */
+export function oneLine(s: string | undefined | null): string | undefined {
+  return s?.replace(/\s+/g, " ").trim() || undefined;
+}
+
+/** Is `url` an https address on a host ending in one of `suffixes` (e.g. ".bblmw.com")? */
+export function isHttpsOn(url: string, suffixes: readonly string[]): boolean {
+  try {
+    const u = new URL(url);
+    return u.protocol === "https:" && suffixes.some((h) => u.hostname.endsWith(h));
+  } catch {
+    return false;
+  }
 }
 
 /** A smaller JPEG of a MakerWorld image (their CDN resizes on request). Other hosts pass unchanged. */
@@ -119,8 +143,8 @@ export function creatorSummary(c: Creator | undefined | null): CreatorSummary | 
   if (!c || (!c.uid && !c.name)) return undefined;
   return {
     uid: c.uid || undefined,
-    name: c.name || undefined,
-    handle: c.handle || undefined,
+    name: oneLine(c.name),
+    handle: oneLine(c.handle),
     url: c.handle ? userUrl(c.handle) : undefined,
     verified: c.certificated || undefined,
   };
@@ -157,7 +181,7 @@ export function modelSummary(d: DesignHit): ModelSummary {
   ].filter(Boolean);
   return {
     id: d.id ?? 0,
-    title: (d.title ?? "").trim(),
+    title: oneLine(d.title) ?? "",
     url: modelUrl(d.id ?? 0, d.slug),
     kind: d.designType === 1 ? "laser" : d.designType === 0 ? "3d" : undefined,
     creator: creatorSummary(d.designCreator),
@@ -168,7 +192,7 @@ export function modelSummary(d: DesignHit): ModelSummary {
     collections: d.collectionCount,
     comments: d.commentCount,
     created: day(d.createTime),
-    tags: d.tags?.length ? d.tags.slice(0, 12) : undefined,
+    tags: d.tags?.length ? d.tags.slice(0, 12).map((t) => oneLine(t) ?? "") : undefined,
     cover: d.cover || d.coverUrl || undefined,
     flags: flags.length ? flags : undefined,
     liked: d.hasLike || undefined,
@@ -238,7 +262,7 @@ export function profileSummary(i: Instance, defaultId?: number): ProfileSummary 
   const filaments = (i.instanceFilaments ?? []).map(filamentSummary);
   return {
     profile_id: i.id ?? 0,
-    title: i.title?.trim() || undefined,
+    title: oneLine(i.title),
     printer: printerName(compat),
     also_fits: others.length ? [...new Set(others)] : undefined,
     print_time: duration(i.prediction),
@@ -296,7 +320,7 @@ export function profileDetail(i: Instance, defaultId?: number, maxChars = 2000):
     rating_distribution: distribution,
     plate_details: info?.plates?.map((p) => ({
       index: p.index,
-      name: p.name || undefined,
+      name: oneLine(p.name),
       print_time: duration(p.prediction),
       weight_g: p.weight || undefined,
       filaments: p.filaments?.map(filamentSummary),
@@ -314,24 +338,26 @@ export interface FileSummary {
   note?: string;
 }
 
-export function fileSummaries(files: ModelFile[] | undefined | null, prefix = ""): FileSummary[] {
-  const out: FileSummary[] = [];
-  for (const f of files ?? []) {
+/** The creator's model files with their folder path (`parts/hull.stl`); folders themselves are left out. */
+export function walkFiles(
+  files: ModelFile[] | undefined | null,
+  prefix = "",
+): { name: string; file: ModelFile }[] {
+  return (files ?? []).flatMap((f) => {
     const name = `${prefix}${f.modelName ?? ""}`;
-    if (f.isDir || f.children?.length) {
-      out.push(...fileSummaries(f.children, `${name}/`));
-      continue;
-    }
-    if (!f.modelName) continue;
-    out.push({
-      name,
-      type: f.modelType || undefined,
-      size: fileSize(f.modelSize),
-      updated: day(f.modelUpdateTime),
-      note: f.note?.trim() || undefined,
-    });
-  }
-  return out;
+    if (f.isDir || f.children?.length) return walkFiles(f.children, `${name}/`);
+    return f.modelName ? [{ name, file: f }] : [];
+  });
+}
+
+export function fileSummaries(files: ModelFile[] | undefined | null): FileSummary[] {
+  return walkFiles(files).map(({ name, file: f }) => ({
+    name,
+    type: f.modelType || undefined,
+    size: fileSize(f.modelSize),
+    updated: day(f.modelUpdateTime),
+    note: oneLine(f.note),
+  }));
 }
 
 export interface ModelDetail extends ModelSummary {
@@ -364,7 +390,7 @@ export function modelDetail(
   );
   const originals = (d.originals ?? [])
     .map((o) => ({
-      title: o.title || undefined,
+      title: oneLine(o.title),
       author: o.author || undefined,
       url: o.designId ? modelUrl(o.designId) : o.link || undefined,
       model_id: o.designId || undefined,
@@ -373,7 +399,7 @@ export function modelDetail(
   const images = (d.designExtension?.design_pictures ?? []).map((p) => p.url).filter((u): u is string => !!u);
   return {
     ...modelSummary(d),
-    description: htmlToText(d.summary, opts.maxChars ?? 4000) || undefined,
+    description: opts.maxChars === 0 ? undefined : htmlToText(d.summary, opts.maxChars ?? 4000) || undefined,
     categories: d.categories?.map((c) => c.name).filter((n): n is string => !!n),
     updated: day(d.updateTime),
     remix_allowed: d.allowReCreation,
@@ -413,17 +439,17 @@ export function commentSummary(h: CommentHit, maxChars = 600): CommentSummary | 
   if (!body) return undefined;
   const replies = (body.instRatingReply ?? body.commentReply ?? [])
     .slice(0, 3)
-    .map((r) => ({ author: r.creator?.name || undefined, text: clip(r.content, 300) }))
+    .map((r) => ({ author: oneLine(r.creator?.name), text: richText(r.content, 300) }))
     .filter((r) => r.text);
   const issues = (body.lowScoreReasons ?? []).map((r) => r.reason).filter((r): r is string => !!r);
   return {
     id: body.id,
     kind: rating ? "rating" : "comment",
     author: creatorSummary(body.creator),
-    text: clip(body.content, maxChars),
+    text: richText(body.content, maxChars),
     stars: rating ? body.score : undefined,
     profile_id: rating ? body.instanceId || body.instInfo?.id || undefined : undefined,
-    profile: rating ? body.instInfo?.title || undefined : undefined,
+    profile: rating ? oneLine(body.instInfo?.title) : undefined,
     printed: rating ? body.successPrinted : undefined,
     // The site lists the selectable reasons on every rating; they only apply to low scores.
     issues: rating && (body.score ?? 5) <= 3 && issues.length ? issues : undefined,
@@ -439,6 +465,14 @@ function clip(s: string | undefined | null, max: number): string | undefined {
   const t = s?.trim();
   if (!t) return undefined;
   return t.length > max ? `${t.slice(0, max).trimEnd()}…` : t;
+}
+
+const LOOKS_LIKE_HTML = /<\/?[a-z][^>]*>|&(?:[a-z]+|#\d+|#x[\da-f]+);/i;
+
+/** User text that may be HTML: tags and entities become text; plain text such as "< 5 mm" stays as it is. */
+function richText(s: string | undefined | null, max: number): string | undefined {
+  if (!s || !LOOKS_LIKE_HTML.test(s)) return clip(s, max);
+  return htmlToText(s, max) || undefined;
 }
 
 export interface UserSummary extends CreatorSummary {
@@ -478,14 +512,14 @@ export interface UserDetail extends UserSummary {
 export function userDetail(p: UserProfile): UserDetail {
   const pinned = (p.personal?.designsInfo ?? [])
     .filter((d) => d.id)
-    .map((d) => ({ id: d.id!, title: d.title || undefined, url: modelUrl(d.id!, d.slug) }));
+    .map((d) => ({ id: d.id!, title: oneLine(d.title), url: modelUrl(d.id!, d.slug) }));
   return {
     ...creatorSummary(p),
     followers: p.fanCount,
     following: p.followCount,
     models: p.MWCount?.designCount,
     level: p.personal?.userLevel?.level || p.level || undefined,
-    bio: clip(p.personal?.bio, 1500),
+    bio: richText(p.personal?.bio, 1500),
     links: p.personal?.links?.length ? p.personal.links.slice(0, 10) : undefined,
     official: p.isOfficial || undefined,
     likes_received: p.likeCount,
@@ -516,13 +550,13 @@ export interface CollectionSummary {
 export function collectionSummary(c: CollectionHit): CollectionSummary {
   return {
     id: c.id ?? 0,
-    title: c.title?.trim() || undefined,
+    title: oneLine(c.title),
     url: collectionUrl(c.id ?? 0, c.slug),
-    description: clip(c.description, 400),
+    description: richText(c.description, 400),
     owner: creatorSummary(c.creator),
     models: c.designCnt,
     followers: c.likeCount,
-    tags: c.tags?.length ? c.tags.slice(0, 10) : undefined,
+    tags: c.tags?.length ? c.tags.slice(0, 10).map((t) => oneLine(t) ?? "") : undefined,
     private: c.status === 1 || undefined,
   };
 }
@@ -551,9 +585,9 @@ export function contestSummary(c: ContestHit): ContestSummary {
     );
   return {
     id: c.id ?? 0,
-    name: (c.contestName || c.theme || "").trim() || undefined,
+    name: oneLine(c.contestName || c.theme),
     url: contestUrl(c.id ?? 0),
-    tagline: clip(c.contestDesc, 300),
+    tagline: richText(c.contestDesc, 300),
     status: c.status !== undefined ? (CONTEST_STATUS[c.status] ?? `status ${c.status}`) : undefined,
     starts: day(c.startTime),
     ends: day(c.endTime),
@@ -594,11 +628,11 @@ export function postSummary(p: PostBody, maxChars = 800): PostSummary {
     id: p.id ?? 0,
     url: postUrl(p.id ?? 0),
     author: creatorSummary(p.user),
-    title: p.title?.trim() || undefined,
+    title: oneLine(p.title),
     text: postText(p.content, maxChars),
     images: p.images?.length ? p.images.slice(0, 4) : undefined,
     model: p.design?.id
-      ? { id: p.design.id, title: p.design.title || undefined, url: modelUrl(p.design.id, p.design.slug) }
+      ? { id: p.design.id, title: oneLine(p.design.title), url: modelUrl(p.design.id, p.design.slug) }
       : undefined,
     likes: p.likeCount,
     comments: p.commentCount,

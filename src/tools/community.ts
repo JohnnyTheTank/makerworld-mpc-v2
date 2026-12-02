@@ -1,5 +1,5 @@
 /**
- * Public writing with the signed-in account: comments and ratings. Local servers only.
+ * Public writing with the signed-in account: comments and ratings.
  *
  * Everything here is visible to other people under the user's name, so every tool shows the exact
  * text and asks for the user's confirmation first.
@@ -44,7 +44,7 @@ async function findRating(
       want.ratingId ? r.id === want.ratingId : (r.instanceId || r.instance?.id) === want.profileId,
     );
     if (hit) return hit;
-    if (hits.length < size || offset + hits.length >= (res.total ?? 0)) break;
+    if (hits.length < size || (res.total !== undefined && offset + hits.length >= res.total)) break;
   }
   return undefined;
 }
@@ -118,8 +118,18 @@ export function registerCommunityTools(env: ToolEnv) {
         rating_id: z.number().int().positive().optional().describe("From list_my_library (kind: ratings)."),
         profile_id: z.number().int().positive().optional().describe("Print profile, instead of rating_id."),
         stars: z.number().int().min(1).max(5),
-        text: z.string().trim().max(2000).optional().describe("Public review text, plain text."),
-        printed: z.boolean().optional().describe("The print succeeded (default true)."),
+        text: z
+          .string()
+          .trim()
+          .max(2000)
+          .optional()
+          .describe(
+            "Public review text, plain text. Omit to keep the current text of a changed rating; an empty string removes it.",
+          ),
+        printed: z
+          .boolean()
+          .optional()
+          .describe("The print succeeded (default: the current value of a changed rating, else true)."),
         user_confirmed: userConfirmed,
       }),
       annotations: PUBLIC_WRITE,
@@ -139,20 +149,25 @@ export function registerCommunityTools(env: ToolEnv) {
         throw new InputError(
           `MakerWorld does not let the account rate this print profile (rating ${rating.id}).`,
         );
+      const ratedProfile = rating.instanceId || rating.instance?.id;
+      if (a.rating_id && a.profile_id && ratedProfile && ratedProfile !== a.profile_id)
+        throw new InputError(
+          `Rating ${rating.id} belongs to print profile ${ratedProfile}, not ${a.profile_id}. Pass only one of them.`,
+        );
+      // A PUT replaces the whole rating: keep what the user did not ask to change.
+      const existing = rating.score ? rating : undefined;
+      const content = a.text ?? existing?.content ?? "";
+      const printed = a.printed ?? existing?.successPrinted ?? true;
       const what = `print profile ${rating.instance?.title ? `"${rating.instance.title}" ` : ""}of "${rating.design?.title ?? `model ${rating.designId ?? "?"}`}"`;
       const stars = "★".repeat(a.stars) + "☆".repeat(5 - a.stars);
       const stop = confirm(
         ctx,
-        `${rating.score ? `Change the public rating (now ${rating.score} stars)` : "Publish this rating"} for ${what}?\n\n${stars}${a.text ? `\n${quote(a.text)}` : ""}`,
+        `${rating.score ? `Change the public rating (now ${rating.score} stars)` : "Publish this rating"} for ${what}?\n\n${stars}${content ? `\n${quote(content)}` : ""}${printed ? "" : "\nPrint did not succeed."}`,
         "The rating was not saved.",
         a.user_confirmed,
       );
       if (stop) return stop;
-      await c.updateRating(
-        rating.id,
-        { score: a.stars, content: a.text ?? "", successPrinted: a.printed ?? true },
-        signal,
-      );
+      await c.updateRating(rating.id, { score: a.stars, content, successPrinted: printed }, signal);
       const modelId = rating.designId || rating.design?.id;
       return text(
         [
@@ -163,7 +178,7 @@ export function registerCommunityTools(env: ToolEnv) {
           structuredContent: {
             rating_id: rating.id,
             model_id: modelId ?? null,
-            profile_id: rating.instanceId || rating.instance?.id || null,
+            profile_id: ratedProfile || null,
             stars: a.stars,
           },
         },
@@ -190,9 +205,14 @@ export function registerCommunityTools(env: ToolEnv) {
       if (!a.comment_id === !a.rating_id)
         throw new InputError("Pass exactly one of comment_id and rating_id.");
       const what = a.comment_id ? `comment ${a.comment_id}` : `rating ${a.rating_id}`;
+      // For a rating, show what the user is about to take back (comments have no lookup by id).
+      const rating = a.rating_id ? await findRating(c, { ratingId: a.rating_id }, signal) : undefined;
+      const shown = rating?.score
+        ? `\n\n${"★".repeat(rating.score)}${"☆".repeat(Math.max(0, 5 - rating.score))} for print profile ${rating.instance?.title ? `"${rating.instance.title}" ` : ""}of "${rating.design?.title ?? `model ${rating.designId ?? "?"}`}"${rating.content ? `\n${quote(rating.content)}` : ""}`
+        : "";
       const stop = confirm(
         ctx,
-        `Delete the account's ${what} on MakerWorld? This cannot be undone.`,
+        `Delete the account's ${what} on MakerWorld? This cannot be undone.${shown}`,
         `The ${a.comment_id ? "comment" : "rating"} was not deleted.`,
         a.user_confirmed,
       );
