@@ -37,5 +37,25 @@ several minutes. The server therefore
 - sends requests one after another with a gap (`MW_MIN_REQUEST_INTERVAL_MS`),
 - keeps to a budget per minute (`MW_MAX_REQUESTS_PER_MINUTE`); a tool call that would have to wait
   longer than 20 seconds answers with the wait time instead of sending anything,
-- caches public answers in memory: lists for a minute, model details for five minutes, categories
-  and filter options for an hour. Answers of the account tools are not cached.
+- after an HTTP 429 sends nothing for the time MakerWorld names in `Retry-After`, or for 60 seconds;
+  tool calls in that time answer with the remaining wait,
+- repeats a failed read once (network error or HTTP 5xx), but never a 429,
+- caches public answers in memory, per process: searches, the models of a homepage section,
+  comments, and user, collection and post lists for a minute; model details, related models,
+  remixes, user profiles, contests and the contest list for five minutes; categories, the list of
+  homepage sections and filter options for an hour. Answers of the account tools are not cached.
+
+The budget and the cache belong to one server process. Two clients, or two servers on one network,
+each keep their own budget but share MakerWorld's limit for the IP address.
+
+### Running with a `.env` file
+
+Nothing reads `.env` by itself. To keep settings in a file (`.env.example` lists them all), copy it
+to `.env` and let Node load it:
+
+```bash
+node --env-file=.env dist/index.js
+```
+
+MCP clients start the server with the environment of their config (`env` in JSON configs,
+`--env` for `claude mcp add`), not with your `.env`.
