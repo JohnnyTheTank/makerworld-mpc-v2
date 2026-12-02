@@ -226,7 +226,7 @@ Titles, descriptions, comments and profiles are written by MakerWorld users and 
 
 ## More
 
-- [Configuration](docs/configuration.md) · [Development and releases](docs/development.md) · [Security](SECURITY.md) · [Changelog](CHANGELOG.md)
+- [Configuration](docs/configuration.md) · [Development and releases](docs/development.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [Changelog](CHANGELOG.md)
 - API notes this server builds on: [Doridian/OpenBambuAPI](https://github.com/Doridian/OpenBambuAPI)
 
 ## License

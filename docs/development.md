@@ -114,6 +114,4 @@ Each release:
 
 ## Contributing
 
-Issues and pull requests are welcome. Please run `npm run lint && npm run typecheck && npm test`
-before opening one, and never put a real Bambu Lab token, e-mail address or signed download link
-into a fixture.
+Contributions are welcome — see [CONTRIBUTING.md](../CONTRIBUTING.md) for the process, the Developer Certificate of Origin sign-off, tests and coding standards. Security issues go through [SECURITY.md](../SECURITY.md), not public issues.
