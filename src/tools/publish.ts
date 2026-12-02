@@ -11,13 +11,13 @@
  */
 import { randomBytes, randomUUID } from "node:crypto";
 import { openAsBlob } from "node:fs";
-import { stat } from "node:fs/promises";
-import { basename, extname, isAbsolute } from "node:path";
+import { realpath, stat } from "node:fs/promises";
+import { basename, extname, isAbsolute, sep } from "node:path";
 import * as z from "zod/v4";
 import { expandHome } from "../config.js";
 import { sleep } from "../lib/abort.js";
 import { MakerWorldApiError, type MakerWorldClient, SITE_URL, servedUrl } from "../mw/client.js";
-import { fileSize, htmlToText, modelUrl } from "../mw/mappers.js";
+import { dialogTitle, fileSize, htmlToText, modelUrl, oneLine } from "../mw/mappers.js";
 import type { Draft, DraftModelFile, DraftPicture } from "../mw/types.js";
 import { requireAccount } from "./account.js";
 import { LICENSES, resolveCategory } from "./discovery.js";
@@ -65,12 +65,35 @@ interface LocalFile {
 
 type Kind = "model" | "picture";
 
-async function localFile(raw: string, kind: Kind, what: string): Promise<LocalFile> {
+/**
+ * Is `path` (symbolic links resolved) inside one of `dirs`? A link inside an allowed folder that
+ * points elsewhere does not count.
+ */
+async function insideDirs(path: string, dirs: readonly string[]): Promise<boolean> {
+  const real = await realpath(path).catch(() => undefined);
+  if (!real) return false;
+  for (const dir of dirs) {
+    const root = await realpath(dir).catch(() => undefined);
+    if (root && (real === root || real.startsWith(root.endsWith(sep) ? root : root + sep))) return true;
+  }
+  return false;
+}
+
+async function localFile(
+  raw: string,
+  kind: Kind,
+  what: string,
+  uploadDirs: readonly string[] | undefined,
+): Promise<LocalFile> {
   const path = expandHome(raw) ?? "";
   if (!isAbsolute(path))
     throw new InputError(`${what} "${raw}" is not an absolute path. Pass the full path of the file.`);
   const info = await stat(path).catch(() => undefined);
   if (!info?.isFile()) throw new InputError(`${what} "${raw}" is not a file on this computer.`);
+  if (uploadDirs && !(await insideDirs(path, uploadDirs)))
+    throw new InputError(
+      `${what} "${raw}" is outside the folders this server may upload from (MW_UPLOAD_DIR: ${uploadDirs.join(", ")}). Ask the user to move the file there or to change MW_UPLOAD_DIR.`,
+    );
   const name = basename(path);
   const ext = extname(name).slice(1).toLowerCase();
   if (kind === "picture") {
@@ -253,7 +276,7 @@ function draftFacts(id: number, d: Draft) {
   return {
     draft_id: id,
     url: draftUrl(id),
-    title: d.title?.trim() || null,
+    title: dialogTitle(d.title, "") || null,
     model_files: modelFiles(d).map((f) => f.modelName ?? ""),
     photos: photosOf(d).length,
     renders: rendersOf(d).length,
@@ -275,6 +298,23 @@ function draftText(head: string, f: ReturnType<typeof draftFacts>): string {
         ? `Missing before it can be published: ${f.missing.join("; ")}.`
         : "Complete: action submit hands it to MakerWorld's review (asks the user first).",
     ]),
+  ].join("\n");
+}
+
+/** Up to `max` names on one line, so the user sees what a confirmation is about. */
+function nameList(names: (string | undefined)[], max = 50): string {
+  const clean = names.map((x) => oneLine(x)?.slice(0, 120) || "(unnamed)");
+  if (!clean.length) return "none";
+  const more = clean.length > max ? `, … and ${clean.length - max} more` : "";
+  return `${clean.slice(0, max).join(", ")}${more}`;
+}
+
+/** What submitting publishes: every model file and picture of the draft by name. */
+function contentsOf(d: Draft): string {
+  return [
+    `Model files: ${nameList(modelFiles(d).map((f) => f.modelName))}`,
+    `Photos: ${nameList(photosOf(d).map((p) => p.name))}`,
+    `Renders: ${nameList(rendersOf(d).map((p) => p.name))}`,
   ].join("\n");
 }
 
@@ -349,7 +389,7 @@ export function registerPublishTools(env: ToolEnv) {
                 : "Add the missing details with update_draft."
             }`,
           );
-        const message = `Publish ${name} on MakerWorld? It goes to MakerWorld's review and then becomes public under your name, with ${facts.model_files.length} model file(s), ${facts.photos} photos and ${facts.renders} renders. Confirm only if the ${facts.photos} photos are real photos of your printed model: MakerWorld removes models with renders posing as photos and can suspend the account.`;
+        const message = `Publish ${name} on MakerWorld? It goes to MakerWorld's review and then becomes public under your name, with ${facts.model_files.length} model file(s), ${facts.photos} photos and ${facts.renders} renders:\n${contentsOf(draft)}\n\nConfirm only if these are the files you want to share and the ${facts.photos} photos are real photos of your printed model: MakerWorld removes models with renders posing as photos and can suspend the account.`;
         const stop = notConfirmed(
           confirmAction(server, ctx, message, a.user_confirmed, config.requireElicitation),
           declinedText(`Draft ${id} was not submitted.`, config.requireElicitation),
@@ -390,7 +430,11 @@ export function registerPublishTools(env: ToolEnv) {
 
       // Check every file before anything is uploaded or created.
       const local = [
-        ...(await Promise.all((a.files ?? []).map((p) => localFile(p, "model", "Model file")))).map((f) => ({
+        ...(
+          await Promise.all(
+            (a.files ?? []).map((p) => localFile(p, "model", "Model file", config.uploadDirs)),
+          )
+        ).map((f) => ({
           ...f,
           kind: "model" as const,
           role: "file" as const,
@@ -398,18 +442,24 @@ export function registerPublishTools(env: ToolEnv) {
         ...(a.cover
           ? [
               {
-                ...(await localFile(a.cover, "picture", "Cover")),
+                ...(await localFile(a.cover, "picture", "Cover", config.uploadDirs)),
                 kind: "picture" as const,
                 role: "cover" as const,
               },
             ]
           : []),
-        ...(await Promise.all((a.photos ?? []).map((p) => localFile(p, "picture", "Photo")))).map((f) => ({
+        ...(
+          await Promise.all((a.photos ?? []).map((p) => localFile(p, "picture", "Photo", config.uploadDirs)))
+        ).map((f) => ({
           ...f,
           kind: "picture" as const,
           role: "photo" as const,
         })),
-        ...(await Promise.all((a.renders ?? []).map((p) => localFile(p, "picture", "Render")))).map((f) => ({
+        ...(
+          await Promise.all(
+            (a.renders ?? []).map((p) => localFile(p, "picture", "Render", config.uploadDirs)),
+          )
+        ).map((f) => ({
           ...f,
           kind: "picture" as const,
           role: "render" as const,

@@ -36,6 +36,8 @@ jobs:
       version: ${{ steps.version.outputs.version }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24
@@ -85,6 +87,8 @@ jobs:
       VERSION: ${{ needs.verify.outputs.version }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24
@@ -95,7 +99,8 @@ jobs:
           npm --version
           node -e 'const [a,b,c]=process.argv[1].split(".").map(Number); process.exit(a>11||(a===11&&(b>5||(b===5&&c>=1)))?0:1)' "$(npm --version)" \
             || { echo "::error::npm >= 11.5.1 is needed for Trusted Publishing."; exit 1; }
-      - run: npm ci
+      # No install scripts of dependencies in jobs that can publish or upload.
+      - run: npm ci --ignore-scripts
       - name: Publish to npm
         run: |
           if [ "$DRY_RUN" = "true" ]; then
@@ -120,11 +125,14 @@ jobs:
       contents: write # upload the release asset
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24
           cache: npm
-      - run: npm ci
+      # No install scripts of dependencies in jobs that can publish or upload.
+      - run: npm ci --ignore-scripts
       - run: npm run build
       - run: npm run build:mcpb
       - name: Attach to the release
@@ -149,6 +157,8 @@ jobs:
       VERSION: ${{ needs.verify.outputs.version }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Install mcp-publisher (checksum-verified)
         run: |
           file=mcp-publisher_linux_amd64.tar.gz

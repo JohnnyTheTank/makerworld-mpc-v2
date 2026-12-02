@@ -44,13 +44,18 @@
           "isRequired": false
         },
         {
+          "name": "MW_UPLOAD_DIR",
+          "description": "Folder(s) publish_model may upload files from (default: anywhere on this computer)",
+          "isRequired": false
+        },
+        {
           "name": "MW_MCP_INSTRUCTIONS",
           "description": "Optional rules appended to the server instructions, e.g. your printer and materials",
           "isRequired": false
         },
         {
           "name": "MW_REQUIRE_ELICITATION",
-          "description": "true = comments, ratings and deletions only via the client's confirmation dialog",
+          "description": "true = comments, ratings, deletions and publishing only via the client's confirmation dialog",
           "isRequired": false
         },
         {

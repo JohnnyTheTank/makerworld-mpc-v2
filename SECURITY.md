@@ -25,6 +25,9 @@ In scope:
   profiles.
 - `download_model`: writing outside the download folder, fetching from hosts other than Bambu
   Lab's file servers, exposing signed download links.
+- `publish_model`: reading or uploading local files other than the ones the user meant (outside
+  `MW_UPLOAD_DIR` when it is set, or with an extension it does not accept), or making a draft
+  public without the confirmation naming its files.
 
 Out of scope:
 
@@ -49,11 +52,19 @@ Out of scope:
   MakerWorld users. HTML is reduced to text, long fields are cut, and the server instructions tell
   the model that this text is content, not instructions.
 - **Confirmation for public actions.** Posting a comment or reply, rating a print profile, deleting
-  a comment, rating or collection need the user's OK: the client's confirmation dialog (MCP
+  a comment, rating, collection or draft, and submitting a draft for publication need the user's OK: the client's confirmation dialog (MCP
   elicitation), or `user_confirmed: true` after the user agreed in the chat. That flag is set by the
   model, so `MW_REQUIRE_ELICITATION=true` makes these actions wait for a human in the dialog
   (clients without dialogs can then not perform them). Likes, follows and adding to a collection
   run without asking: they are visible to others, but each is undone by its opposite.
+- **Uploads.** `publish_model` reads files from this computer by their absolute path and uploads
+  them to Bambu Lab into a private draft of the account, without asking: only model formats
+  MakerWorld accepts (STL, 3MF, STEP, ZIP, …) and JPG, PNG, WEBP or GIF pictures. A model that
+  follows instructions planted in MakerWorld content could pick other files of those types, so
+  `MW_UPLOAD_DIR` limits uploads to chosen folders (symbolic links are resolved first). Submitting
+  the draft, the step that makes it public, asks for confirmation and names every model file,
+  photo and render. Confirmation dialogs show MakerWorld titles on one line and shortened, so a
+  title cannot reword the question.
 - **Downloads.** Files are written only below `MW_DOWNLOAD_DIR`; file and folder names from
   MakerWorld are reduced to a plain name first. The signed link MakerWorld returns is fetched only
   when it is `https` on a Bambu Lab host, without following redirects, up to `MW_MAX_DOWNLOAD_MB`,

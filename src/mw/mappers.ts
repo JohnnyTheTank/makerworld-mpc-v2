@@ -97,6 +97,16 @@ export function oneLine(s: string | undefined | null): string | undefined {
   return s?.replace(/\s+/g, " ").trim() || undefined;
 }
 
+/**
+ * A title as shown inside a confirmation dialog: one line and at most `max` characters, so text
+ * written by MakerWorld users cannot reshape the question the user is asked.
+ */
+export function dialogTitle(s: string | undefined | null, fallback: string, max = 100): string {
+  const line = oneLine(s);
+  if (!line) return fallback;
+  return line.length > max ? `${line.slice(0, max).trimEnd()}…` : line;
+}
+
 /** Is `url` an https address on a host ending in one of `suffixes` (e.g. ".bblmw.com")? */
 export function isHttpsOn(url: string, suffixes: readonly string[]): boolean {
   try {

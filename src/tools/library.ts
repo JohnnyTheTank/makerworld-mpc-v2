@@ -6,7 +6,7 @@
  */
 import * as z from "zod/v4";
 import type { MakerWorldClient } from "../mw/client.js";
-import { collectionUrl, modelUrl } from "../mw/mappers.js";
+import { collectionUrl, dialogTitle, modelUrl } from "../mw/mappers.js";
 import type { MyCollection } from "../mw/types.js";
 import { requireAccount } from "./account.js";
 import { resolveUid } from "./users.js";
@@ -186,7 +186,7 @@ export function registerLibraryTools(env: ToolEnv) {
         });
       }
       const target = findCollection(await ownCollections(c, signal), a.collection_id);
-      const label = `"${target.title ?? ""}" with ${target.designCnt ?? 0} models`;
+      const label = `"${dialogTitle(target.title, "")}" with ${target.designCnt ?? 0} models`;
       const cancelled = `Collection ${a.collection_id} was not deleted.`;
       const conf = confirmAction(
         server,

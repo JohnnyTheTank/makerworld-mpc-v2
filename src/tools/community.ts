@@ -6,7 +6,7 @@
  */
 import * as z from "zod/v4";
 import type { MakerWorldClient } from "../mw/client.js";
-import { modelUrl } from "../mw/mappers.js";
+import { dialogTitle, modelUrl } from "../mw/mappers.js";
 import type { MyRating } from "../mw/types.js";
 import { requireAccount } from "./account.js";
 import {
@@ -84,7 +84,7 @@ export function registerCommunityTools(env: ToolEnv) {
       const signal = ctx.mcpReq.signal;
       const id = parseModelId(a.model);
       const design = await c.design(id, signal);
-      const title = design.title?.trim() || `model ${id}`;
+      const title = dialogTitle(design.title, `model ${id}`);
       const stop = confirm(
         ctx,
         `Post this public ${a.reply_to ? `reply to comment ${a.reply_to}` : "comment"} on "${title}" (${modelUrl(id, design.slug)})?\n\n${quote(a.text)}`,
@@ -158,7 +158,7 @@ export function registerCommunityTools(env: ToolEnv) {
       const existing = rating.score ? rating : undefined;
       const content = a.text ?? existing?.content ?? "";
       const printed = a.printed ?? existing?.successPrinted ?? true;
-      const what = `print profile ${rating.instance?.title ? `"${rating.instance.title}" ` : ""}of "${rating.design?.title ?? `model ${rating.designId ?? "?"}`}"`;
+      const what = `print profile ${rating.instance?.title ? `"${dialogTitle(rating.instance.title, "")}" ` : ""}of "${dialogTitle(rating.design?.title, `model ${rating.designId ?? "?"}`)}"`;
       const stars = "★".repeat(a.stars) + "☆".repeat(5 - a.stars);
       const stop = confirm(
         ctx,
@@ -208,7 +208,7 @@ export function registerCommunityTools(env: ToolEnv) {
       // For a rating, show what the user is about to take back (comments have no lookup by id).
       const rating = a.rating_id ? await findRating(c, { ratingId: a.rating_id }, signal) : undefined;
       const shown = rating?.score
-        ? `\n\n${"★".repeat(rating.score)}${"☆".repeat(Math.max(0, 5 - rating.score))} for print profile ${rating.instance?.title ? `"${rating.instance.title}" ` : ""}of "${rating.design?.title ?? `model ${rating.designId ?? "?"}`}"${rating.content ? `\n${quote(rating.content)}` : ""}`
+        ? `\n\n${"★".repeat(rating.score)}${"☆".repeat(Math.max(0, 5 - rating.score))} for print profile ${rating.instance?.title ? `"${dialogTitle(rating.instance.title, "")}" ` : ""}of "${dialogTitle(rating.design?.title, `model ${rating.designId ?? "?"}`)}"${rating.content ? `\n${quote(rating.content)}` : ""}`
         : "";
       const stop = confirm(
         ctx,

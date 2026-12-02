@@ -1,5 +1,15 @@
 # Changelog — MakerWorld MCP V2
 
+## Unreleased
+
+### Security
+
+- New setting `MW_UPLOAD_DIR` (also in the Claude Desktop extension): `publish_model` uploads files only from these folders. Symbolic links that point out of them are refused. Unset, any file with an accepted extension can be uploaded, as before.
+- Submitting a draft for publication names every model file, photo and render in the confirmation, not only how many there are.
+- Confirmation dialogs show model, profile, collection and draft titles on one line and at most 100 characters, so a title written by someone else cannot reword the question.
+- Release workflow: no stored Git credentials in any job, and no dependency install scripts in the jobs that publish to npm or upload the extension.
+- SECURITY.md describes `publish_model`: which local files it reads, `MW_UPLOAD_DIR`, and the confirmation before publishing.
+
 ## 1.0.0 — 2026-12-02
 
 First release on npm and in the MCP Registry: `npx -y makerworld-mcp` starts the server, and the Claude Desktop extension (`makerworld-mcp.mcpb`) stays attached to the GitHub release. Adds publishing your own models (`publish_model`) and fixes what a full test against a live account found.
