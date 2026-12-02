@@ -519,6 +519,50 @@ describe("public writing", () => {
     expect(changes(a)).toHaveLength(0);
   });
 
+  it("a cancelled dialog stops the action like a declined one", async () => {
+    const a = api();
+    const s = await start(a, { elicit: () => ({ action: "cancel" }) });
+    const res = await s.call("delete_comment", { rating_id: 9002 });
+    expect(res.isError).toBe(true);
+    expect(res.text).toContain("was not deleted");
+    expect(changes(a)).toHaveLength(0);
+  });
+
+  it("MW_REQUIRE_ELICITATION runs the action after the dialog agreed, also when the flag was passed", async () => {
+    const a = api();
+    let shown = 0;
+    const s = await start(a, {
+      env: { MW_REQUIRE_ELICITATION: "true" },
+      elicit: () => {
+        shown++;
+        return { action: "accept", content: { confirm: true } };
+      },
+    });
+    const ok = await s.call("post_comment", { model: 40146, text: "x", user_confirmed: true });
+    expect(ok.isError).toBeFalsy();
+    expect(shown).toBe(1);
+    expect(change(a)).toMatchObject({ method: "POST", path: "/comment-service/comment" });
+  });
+
+  it("rate_print_profile and collection deletion go through the dialog", async () => {
+    const a = api();
+    const shown: string[] = [];
+    const s = await start(a, {
+      elicit: (m) => {
+        shown.push(m);
+        return { action: "accept", content: { confirm: true } };
+      },
+    });
+    const rated = await s.call("rate_print_profile", { rating_id: 9002, stars: 5 });
+    expect(rated.isError).toBeFalsy();
+    expect(shown[0]).toContain("★★★★★");
+    expect(change(a)).toMatchObject({ method: "PUT", path: "/comment-service/rating/9002" });
+    const deleted = await s.call("manage_collection", { action: "delete", collection_id: 501 });
+    expect(deleted.isError).toBeFalsy();
+    expect(shown[1]).toContain('"Workshop" with 3 models');
+    expect(change(a)).toMatchObject({ method: "DELETE", path: "/design-service/my/favorites/501" });
+  });
+
   it("rate_print_profile finds the rating by profile and saves it after the agreement", async () => {
     const a = api();
     const s = await start(a);
