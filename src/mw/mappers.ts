@@ -104,8 +104,9 @@ export const contestUrl = (id: number) => `${SITE_URL}/en/contests/${id}`;
 export const postUrl = (id: number) => `${SITE_URL}/en/community/post/${id}`;
 
 /** `2023-10-13T14:44:27Z` → `2023-10-13`. */
+/** The date part of an ISO timestamp. MakerWorld sends 1970-01-01 for "no date" (pending ratings). */
 export const day = (iso: string | undefined | null) =>
-  iso && /^\d{4}-\d{2}-\d{2}/.test(iso) ? iso.slice(0, 10) : undefined;
+  iso && /^\d{4}-\d{2}-\d{2}/.test(iso) && !iso.startsWith("1970-01-01") ? iso.slice(0, 10) : undefined;
 
 export interface CreatorSummary {
   uid?: number;
@@ -351,15 +352,31 @@ export interface ModelDetail extends ModelSummary {
   profiles?: ProfileSummary[];
 }
 
+/**
+ * The print profile a model offers by default: the creator's default when MakerWorld still lists it,
+ * else the most downloaded one. `defaultInstanceId` can name a profile that is gone (model 40146,
+ * checked live on 2 December 2026).
+ */
+export function defaultProfile(
+  d: Pick<DesignDetail, "instances" | "defaultInstanceId">,
+): Instance | undefined {
+  const instances = d.instances ?? [];
+  return (
+    instances.find((i) => i.id === d.defaultInstanceId) ??
+    [...instances].sort((a, b) => (b.downloadCount ?? 0) - (a.downloadCount ?? 0))[0]
+  );
+}
+
 export function modelDetail(
   d: DesignDetail,
   opts: { maxChars?: number; profiles?: number } = {},
 ): ModelDetail {
   const instances = d.instances ?? [];
-  // The creator's default first, then the most downloaded.
+  const defaultId = defaultProfile(d)?.id;
+  // The default first, then the most downloaded.
   const sorted = [...instances].sort(
     (a, b) =>
-      Number(b.id === d.defaultInstanceId) - Number(a.id === d.defaultInstanceId) ||
+      Number(b.id === defaultId) - Number(a.id === defaultId) ||
       (b.downloadCount ?? 0) - (a.downloadCount ?? 0),
   );
   const originals = (d.originals ?? [])
@@ -384,9 +401,9 @@ export function modelDetail(
     has_bom: d.designExtension?.boms_needed || undefined,
     points_price: d.pointRedeemDetail?.price || undefined,
     contest: d.contest?.contestName || undefined,
-    default_profile_id: d.defaultInstanceId || undefined,
+    default_profile_id: defaultId || undefined,
     profile_count: instances.length,
-    profiles: sorted.slice(0, opts.profiles ?? 5).map((i) => profileSummary(i, d.defaultInstanceId)),
+    profiles: sorted.slice(0, opts.profiles ?? 5).map((i) => profileSummary(i, defaultId)),
   };
 }
 
@@ -413,13 +430,13 @@ export function commentSummary(h: CommentHit, maxChars = 600): CommentSummary | 
   if (!body) return undefined;
   const replies = (body.instRatingReply ?? body.commentReply ?? [])
     .slice(0, 3)
-    .map((r) => ({ author: r.creator?.name || undefined, text: clip(r.content, 300) }))
+    .map((r) => ({ author: (r.creator ?? r.user)?.name || undefined, text: clip(r.content, 300) }))
     .filter((r) => r.text);
   const issues = (body.lowScoreReasons ?? []).map((r) => r.reason).filter((r): r is string => !!r);
   return {
     id: body.id,
     kind: rating ? "rating" : "comment",
-    author: creatorSummary(body.creator),
+    author: creatorSummary(body.creator ?? body.user),
     text: clip(body.content, maxChars),
     stars: rating ? body.score : undefined,
     profile_id: rating ? body.instanceId || body.instInfo?.id || undefined : undefined,

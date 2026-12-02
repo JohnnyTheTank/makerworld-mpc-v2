@@ -70,6 +70,7 @@ describe("small formatters", () => {
     expect(fileSize(undefined)).toBeUndefined();
     expect(day("2026-03-04T10:00:00Z")).toBe("2026-03-04");
     expect(day("nonsense")).toBeUndefined();
+    expect(day("1970-01-01T00:00:00Z")).toBeUndefined();
   });
 
   it("flattens file folders", () => {

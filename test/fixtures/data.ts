@@ -259,10 +259,12 @@ export const commentsPage = {
     {
       type: 1,
       ratingItem: null,
+      // Like the real API: comments name the author in `user`, ratings in `creator`.
       comment: {
         id: 7002,
-        creator,
+        user: creator,
         content: "Thanks for printing!",
+        commentReply: [{ id: 7003, content: "You're welcome.", user: otherUser }],
         replyCount: 0,
         likeCount: 1,
         createTime: "2026-06-15T10:00:00Z",

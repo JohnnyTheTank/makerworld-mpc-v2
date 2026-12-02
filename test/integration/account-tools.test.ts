@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { ACCOUNT_TOOLS, CONFIRMED_TOOLS } from "../../src/tools/groups.js";
 import { TOKEN } from "../fixtures/account.js";
+import * as data from "../fixtures/data.js";
 import {
   accountRoutes,
   type ConnectOptions,
@@ -204,6 +205,19 @@ describe("download_model", () => {
     const cdn = a.calls.find((c) => c.url.startsWith("https://makerworld.bblmw.com/"))!;
     expect(cdn.auth).toBeNull();
     expect(files().some((f) => f.endsWith(".part"))).toBe(false);
+  });
+
+  it("falls back to the most downloaded profile when the default one is gone", async () => {
+    // Live model 40146 names a default profile that MakerWorld no longer lists.
+    const a = api(({ path }) =>
+      path === "/design-service/design/40146"
+        ? json({ ...data.design, defaultInstanceId: 42179 })
+        : undefined,
+    );
+    const s = await start(a);
+    const res = await s.call("download_model", { model: 40146 });
+    expect(res.isError, res.text).toBeFalsy();
+    expect(a.calls.some((c) => c.path === "/design-service/instance/40704/f3mf")).toBe(true);
   });
 
   it("takes the profile from the argument or the URL fragment, and rejects foreign profiles", async () => {
@@ -546,6 +560,8 @@ describe("public writing", () => {
     const a = api();
     const s = await start(a);
     expect((await s.call("delete_comment", { comment_id: 5 })).isError).toBe(true);
+    // Checked live: after a deleted rating MakerWorld offers none for that profile again.
+    expect((await s.call("delete_comment", { rating_id: 9002 })).text).toContain("no new rating");
     expect((await s.call("delete_comment", {})).text).toContain("exactly one");
     expect((await s.call("delete_comment", { comment_id: 5, rating_id: 6 })).text).toContain("exactly one");
     expect(changes(a)).toHaveLength(0);

@@ -21,7 +21,16 @@ export interface CliIo {
 
 function terminalIo(): CliIo & { close: () => void } {
   const rl = createInterface({ input: process.stdin, output: process.stderr });
-  return { ask: (q) => rl.question(q), print: (l) => console.error(l), close: () => rl.close() };
+  // Ctrl+D (end of input) leaves a pending question unanswered forever: end the sign-in instead.
+  const closed = new Promise<never>((_, reject) =>
+    rl.once("close", () => reject(new Error("\nSign-in cancelled; nothing was stored."))),
+  );
+  closed.catch(() => {});
+  return {
+    ask: (q) => Promise.race([rl.question(q), closed]),
+    print: (l) => console.error(l),
+    close: () => rl.close(),
+  };
 }
 
 /**
@@ -37,12 +46,12 @@ export async function login(config: Config, io: CliIo): Promise<number> {
   io.print(
     "Sign in to your Bambu Lab account (the one you use on makerworld.com).\nThe token is stored on this computer only and also gives access to your printers: keep it private.",
   );
-  const email = (await io.ask("E-mail address: ")).trim();
-  if (!/^\S+@\S+\.\S+$/.test(email)) {
-    io.print("That is not an e-mail address.");
-    return 1;
-  }
   try {
+    const email = (await io.ask("E-mail address: ")).trim();
+    if (!/^\S+@\S+\.\S+$/.test(email)) {
+      io.print("That is not an e-mail address.");
+      return 1;
+    }
     await requestLoginCode(email, opts);
     io.print("Bambu Lab sent a sign-in code to that address.");
     const code = (await io.ask("Code from the e-mail: ")).trim();

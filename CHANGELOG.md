@@ -22,8 +22,9 @@ First version. Not published to npm or the MCP Registry yet. The server runs on 
 
 ### Known limits
 
-- Likes, follows, collections and posting and deleting a comment were checked against a live account, like reading and downloading. Replies and ratings send the requests the website sends, read from its code, and were checked against a fake API only.
-- The e-mail code sign-in follows the community documentation of the Bambu Lab account API and was not run against a live account. The token of the browser session works in any case.
+- Every tool, the sign-in and the downloads were checked against a live account before the release, including replies and ratings.
+- A rating that is deleted cannot be given again for that print profile; MakerWorld then offers none.
+- The personal homepage section "For You" is not offered: MakerWorld's homepage endpoint answers it with no models.
 - Publishing models (drafts, file and image upload) is not part of this version.
 - MakerWorld limits requests per IP address. The server paces its requests (at most 30 per minute by default) and caches answers.
 - Local only on purpose: no HTTP transport and no hosted server. All users of a shared server would share that request limit, and it could not offer the account tools.

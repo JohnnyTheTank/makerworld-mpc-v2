@@ -211,12 +211,16 @@ export interface RatingReply {
   id?: number;
   content?: string;
   creator?: Creator;
+  /** Comments and their replies name the author here instead of in `creator` (checked live, 2 December 2026). */
+  user?: Creator;
   createTime?: string;
 }
 
 export interface CommentBody {
   id?: number;
   creator?: Creator;
+  /** Comments name the author here, ratings in `creator` (checked live, 2 December 2026). */
+  user?: Creator;
   content?: string;
   score?: number;
   images?: string[] | null;

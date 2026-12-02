@@ -13,7 +13,7 @@ import { pipeline } from "node:stream/promises";
 import * as z from "zod/v4";
 import { didYouMean } from "../lib/text.js";
 import { type FetchLike, MakerWorldApiError } from "../mw/client.js";
-import { fileSize, modelUrl } from "../mw/mappers.js";
+import { defaultProfile, fileSize, modelUrl } from "../mw/mappers.js";
 import type { ModelFile } from "../mw/types.js";
 import { requireAccount } from "./account.js";
 import {
@@ -205,11 +205,11 @@ export function registerDownloadTools(env: ToolEnv) {
         what = `model file ${file.name}`;
       } else {
         const instances = design.instances ?? [];
-        const profileId =
-          a.profile_id ?? parseProfileIdFromUrl(a.model) ?? design.defaultInstanceId ?? instances[0]?.id;
+        const wanted = a.profile_id ?? parseProfileIdFromUrl(a.model);
+        const instance = wanted ? instances.find((i) => i.id === wanted) : defaultProfile(design);
+        const profileId = wanted ?? instance?.id;
         if (!profileId)
           throw new InputError(`"${title}" has no print profile. Pass file to download a model file.`);
-        const instance = instances.find((i) => i.id === profileId);
         if (instances.length && !instance)
           throw new InputError(
             `"${title}" has no print profile ${profileId}. Profiles: ${instances.map((i) => i.id).join(", ")}.`,

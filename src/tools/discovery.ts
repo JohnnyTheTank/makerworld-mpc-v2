@@ -122,6 +122,14 @@ async function resolvePrinter(c: MakerWorldClient, ref: string, signal: AbortSig
 }
 
 const publicSection = (nav: NavItem) => nav.type === 2;
+/**
+ * Personal sections the server can open. The homepage endpoint answers them with no models (checked
+ * live on 2 December 2026); "Following" is the account's following feed, "For You" has no known
+ * endpoint and is left out.
+ */
+const PERSONAL_FEEDS = new Set(["Following"]);
+const offeredSection = (nav: NavItem, authenticated: boolean) =>
+  publicSection(nav) || (authenticated && PERSONAL_FEEDS.has(nav.key ?? ""));
 
 export function registerDiscoveryTools(env: ToolEnv) {
   const { server } = env;
@@ -155,7 +163,11 @@ export function registerDiscoveryTools(env: ToolEnv) {
           .max(60)
           .optional()
           .describe("Has a print profile for this printer, e.g. 'A1 mini', 'P1S', 'X1 Carbon'."),
-        nozzle_mm: z.enum(["0.2", "0.4", "0.6", "0.8"]).optional(),
+        // Models often send the number 0.4 for a field in mm: both forms are accepted.
+        nozzle_mm: z
+          .union([z.enum(["0.2", "0.4", "0.6", "0.8"]), z.literal([0.2, 0.4, 0.6, 0.8])])
+          .optional()
+          .describe("Nozzle diameter in mm."),
         multicolor: z
           .boolean()
           .optional()
@@ -199,7 +211,7 @@ export function registerDiscoveryTools(env: ToolEnv) {
           licenses: a.licenses,
           designCreateSince: a.published_within_days,
           devModelNames: printer,
-          nozzleDiameters: a.nozzle_mm,
+          nozzleDiameters: a.nozzle_mm === undefined ? undefined : String(a.nozzle_mm),
           multiColor: a.multicolor,
           print_duration: range(a.min_print_minutes, a.max_print_minutes, 1),
           total_weight: range(a.min_weight_g, a.max_weight_g, 1),
@@ -246,7 +258,7 @@ export function registerDiscoveryTools(env: ToolEnv) {
       const c = env.client();
       const signal = ctx.mcpReq.signal;
       const navs = ((await c.homepageNav(signal)).navs ?? []).filter(
-        (nav) => nav.key && nav.name && (publicSection(nav) || c.authenticated),
+        (nav) => nav.key && nav.name && offeredSection(nav, c.authenticated),
       );
       const sections = navs.map((nav) => ({
         name: nav.name!,
@@ -271,7 +283,10 @@ export function registerDiscoveryTools(env: ToolEnv) {
       }
       const limit = a.limit ?? 10;
       const offset = a.offset ?? 0;
-      const res = await c.navModels(nav.key!, { limit, offset }, signal);
+      const res =
+        nav.key === "Following"
+          ? await c.myFollowingFeed({ limit, offset }, signal)
+          : await c.navModels(nav.key!, { limit, offset }, signal);
       const models = (res.hits ?? []).map(modelSummary);
       return text(
         [`${nav.name}: ${pagingLine(res.total, offset, models.length, "models")}`, modelList(models, offset)]

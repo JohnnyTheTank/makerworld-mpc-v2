@@ -61,9 +61,13 @@ describe("live: public reads", () => {
   });
 
   it("lists comments and ratings", async () => {
-    const res = await s.call("list_comments", { model: modelId, limit: 3 });
+    const res = await s.call("list_comments", { model: modelId, kind: "comments", limit: 3 });
     expect(res.isError, res.text).toBeFalsy();
     expect(Array.isArray(res.structured?.comments)).toBe(true);
+    // Comments name their author in a different field than ratings.
+    expect(res.structured?.comments.some((c: { author?: { handle?: string } }) => c.author?.handle)).toBe(
+      true,
+    );
   });
 
   it("lists homepage sections and opens Trending", async () => {
@@ -126,6 +130,12 @@ describe.skipIf(!token)("live: account reads", () => {
     expect(collections.isError, collections.text).toBeFalsy();
   });
 
+  it("opens the Following section as the account's following feed", async () => {
+    const res = await a.call("browse_models", { section: "Following", limit: 2 });
+    expect(res.isError, res.text).toBeFalsy();
+  });
+
+  // Model 40146 names a default profile it no longer lists: the download must still work.
   it.skipIf(process.env.MW_E2E_DOWNLOAD !== "1")("downloads a print profile", async () => {
     const res = await a.call("download_model", { model: 40146 });
     expect(res.isError, res.text).toBeFalsy();
