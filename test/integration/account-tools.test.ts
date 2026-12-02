@@ -3,6 +3,7 @@ import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSy
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { storeToken } from "../../src/mw/auth.js";
 import { ACCOUNT_TOOLS, CONFIRMED_TOOLS } from "../../src/tools/groups.js";
 import { TOKEN } from "../fixtures/account.js";
 import * as data from "../fixtures/data.js";
@@ -99,6 +100,22 @@ describe("account tools", () => {
     expect(res.isError).toBe(true);
     expect(res.text).toMatch(/token|sign in|log in/i);
     expect(res.text).not.toContain("expired-token-value");
+  });
+
+  it("whoami says until when a stored sign-in is valid, never the token", async () => {
+    const configDir = mkdtempSync(join(tmpdir(), "mw-who-"));
+    try {
+      const now = Date.now();
+      storeToken(configDir, TOKEN, 86_400 * 30, now);
+      const until = new Date(now + 86_400 * 30 * 1000).toISOString().slice(0, 10);
+      const s = await start(api(), { tokenSource: "file", env: { MW_CONFIG_DIR: configDir } });
+      const res = await s.call("whoami");
+      expect(res.structured?.account.token_expires).toBe(until);
+      expect(res.text).toContain(`Sign-in valid until ${until}`);
+      expect(JSON.stringify(res)).not.toContain(TOKEN);
+    } finally {
+      rmSync(configDir, { recursive: true, force: true });
+    }
   });
 });
 
@@ -249,7 +266,8 @@ describe("download_model", () => {
     const s = await start(api());
     const res = await s.call("download_model", { model: 40146, file: "hul.stl" });
     expect(res.isError).toBe(true);
-    expect(res.text).toContain("parts/hull.stl");
+    expect(res.text).toMatch(/named "hul\.stl"\. Did you mean "[^"]*hull\.stl"/);
+    expect(res.text).toContain("Files: ");
     expect(files()).toEqual([]);
   });
 
@@ -416,6 +434,16 @@ describe("library tools", () => {
     });
     expect(ok.isError).toBeFalsy();
     expect(change(a)).toMatchObject({ method: "DELETE", path: "/design-service/my/favorites/501" });
+    const before = changes(a).length;
+    const unknown = await s.call("manage_collection", {
+      action: "delete",
+      collection_id: 999,
+      user_confirmed: true,
+    });
+    expect(unknown.text).toContain("no collection 999");
+    expect(changes(a)).toHaveLength(before);
+    const def = await s.call("manage_collection", { action: "delete", collection_id: 500 });
+    expect(def.text).toContain('"Default" with 12 models');
   });
 
   it("follow_user resolves a handle", async () => {
@@ -426,6 +454,12 @@ describe("library tools", () => {
     expect(change(a)).toMatchObject({ method: "POST", path: "/design-user-service/my/follow/1001" });
     await s.call("follow_user", { user: 1001, follow: false });
     expect(change(a).method).toBe("DELETE");
+    // A display name that happens to match is fine for reading, not for following someone.
+    const before = changes(a).length;
+    const byName = await s.call("follow_user", { user: "@Ada-Maker" });
+    expect(byName.isError).toBe(true);
+    expect(changes(a)).toHaveLength(before);
+    expect((await s.call("get_user", { user: "@Ada-Maker" })).structured?.user.uid).toBe(1001);
   });
 
   it("passes MakerWorld's refusal on", async () => {
@@ -516,6 +550,50 @@ describe("public writing", () => {
     expect(changes(a)).toHaveLength(0);
   });
 
+  it("a cancelled dialog stops the action like a declined one", async () => {
+    const a = api();
+    const s = await start(a, { elicit: () => ({ action: "cancel" }) });
+    const res = await s.call("delete_comment", { rating_id: 9002 });
+    expect(res.isError).toBe(true);
+    expect(res.text).toContain("was not deleted");
+    expect(changes(a)).toHaveLength(0);
+  });
+
+  it("MW_REQUIRE_ELICITATION runs the action after the dialog agreed, also when the flag was passed", async () => {
+    const a = api();
+    let shown = 0;
+    const s = await start(a, {
+      env: { MW_REQUIRE_ELICITATION: "true" },
+      elicit: () => {
+        shown++;
+        return { action: "accept", content: { confirm: true } };
+      },
+    });
+    const ok = await s.call("post_comment", { model: 40146, text: "x", user_confirmed: true });
+    expect(ok.isError).toBeFalsy();
+    expect(shown).toBe(1);
+    expect(change(a)).toMatchObject({ method: "POST", path: "/comment-service/comment" });
+  });
+
+  it("rate_print_profile and collection deletion go through the dialog", async () => {
+    const a = api();
+    const shown: string[] = [];
+    const s = await start(a, {
+      elicit: (m) => {
+        shown.push(m);
+        return { action: "accept", content: { confirm: true } };
+      },
+    });
+    const rated = await s.call("rate_print_profile", { rating_id: 9002, stars: 5 });
+    expect(rated.isError).toBeFalsy();
+    expect(shown[0]).toContain("★★★★★");
+    expect(change(a)).toMatchObject({ method: "PUT", path: "/comment-service/rating/9002" });
+    const deleted = await s.call("manage_collection", { action: "delete", collection_id: 501 });
+    expect(deleted.isError).toBeFalsy();
+    expect(shown[1]).toContain('"Workshop" with 3 models');
+    expect(change(a)).toMatchObject({ method: "DELETE", path: "/design-service/my/favorites/501" });
+  });
+
   it("rate_print_profile finds the rating by profile and saves it after the agreement", async () => {
     const a = api();
     const s = await start(a);
@@ -544,6 +622,29 @@ describe("public writing", () => {
     });
   });
 
+  it("rate_print_profile keeps the text and print result of a changed rating unless given", async () => {
+    const a = api();
+    const s = await start(a);
+    const ask = await s.call("rate_print_profile", { rating_id: 9002, stars: 2 });
+    expect(ask.text).toContain("> Printed fine.");
+    await s.call("rate_print_profile", { rating_id: 9002, stars: 2, user_confirmed: true });
+    expect(change(a)).toMatchObject({
+      method: "PUT",
+      path: "/comment-service/rating/9002",
+      body: { score: 2, content: "Printed fine.", successPrinted: true },
+    });
+    await s.call("rate_print_profile", {
+      rating_id: 9002,
+      stars: 3,
+      text: "",
+      printed: false,
+      user_confirmed: true,
+    });
+    expect(change(a)).toMatchObject({ body: { score: 3, content: "", successPrinted: false } });
+    const clash = await s.call("rate_print_profile", { rating_id: 9002, profile_id: 1, stars: 3 });
+    expect(clash.text).toContain("belongs to print profile 7001");
+  });
+
   it("rate_print_profile says so when a rating is changed, and when none is offered", async () => {
     const a = api();
     const s = await start(a);
@@ -567,6 +668,9 @@ describe("public writing", () => {
     expect(changes(a)).toHaveLength(0);
     await s.call("delete_comment", { comment_id: 5, user_confirmed: true });
     expect(change(a)).toMatchObject({ method: "DELETE", path: "/comment-service/comment/5" });
+    const ask = await s.call("delete_comment", { rating_id: 9002 });
+    expect(ask.text).toContain('★★★★☆ for print profile "0.4 nozzle" of "Cable Clip"');
+    expect(ask.text).toContain("> Printed fine.");
     await s.call("delete_comment", { rating_id: 9002, user_confirmed: true });
     expect(change(a)).toMatchObject({ method: "DELETE", path: "/comment-service/rating/9002" });
   });

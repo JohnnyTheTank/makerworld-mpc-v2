@@ -8,13 +8,19 @@ on:
 permissions:
   contents: read
 
+# A new push to a pull request cancels its older run; runs on main always finish.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   check:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 0
+          persist-credentials: false
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24
@@ -25,16 +31,73 @@ jobs:
       - run: npm run build
       - name: Claude Desktop extension (MCPB) builds, starts and validates
         run: npm run build:mcpb
-      - run: npm run coverage
       - name: README tools section is up to date
         run: npx tsx scripts/gen-readme-tools.ts && git diff --exit-code README.md
+      - name: npm package contains dist, README, LICENSE and CHANGELOG only
+        run: |
+          npm pack --dry-run --json --ignore-scripts | node -e '
+            const files = JSON.parse(require("fs").readFileSync(0, "utf8"))[0].files.map((f) => f.path);
+            const missing = ["dist/index.js", "README.md", "LICENSE", "CHANGELOG.md"].filter((f) => !files.includes(f));
+            const stray = files.filter((f) => /^(src|test)\//.test(f));
+            console.log(files.join("\n"));
+            if (missing.length) console.log("::error::Missing from the package: " + missing.join(", "));
+            if (stray.length) console.log("::error::Should not be in the package: " + stray.join(", "));
+            process.exit(missing.length || stray.length ? 1 : 0);
+          '
+      - name: No known high-severity vulnerabilities in production dependencies
+        run: npm audit --omit=dev --audit-level=high
+      - name: server.json is valid for the MCP Registry
+        # Same pinned, checksum-verified mcp-publisher as release.yml (read from there).
+        run: |
+          version=$(sed -n 's/^ *MCP_PUBLISHER_VERSION: *//p' .github/workflows/release.yml)
+          sha=$(sed -n 's/^ *MCP_PUBLISHER_SHA256: *//p' .github/workflows/release.yml)
+          [ -n "$version" ] && [ -n "$sha" ] || { echo "::error::mcp-publisher pin not found in release.yml"; exit 1; }
+          file=mcp-publisher_linux_amd64.tar.gz
+          dir=$(mktemp -d)
+          curl -fsSL -o "$dir/$file" \
+            "https://github.com/modelcontextprotocol/registry/releases/download/v${version}/$file"
+          echo "${sha}  $dir/$file" | sha256sum -c -
+          tar -xzf "$dir/$file" -C "$dir" mcp-publisher
+          "$dir/mcp-publisher" --version
+          "$dir/mcp-publisher" validate
+
+  test:
+    name: test (${{ matrix.os }}, Node ${{ matrix.node }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+        node: [22, 24] # 22 is the engines floor
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - name: Keep LF line endings on Windows
+        if: runner.os == 'Windows'
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - name: Tests with coverage thresholds
+        if: matrix.os == 'ubuntu-latest' && matrix.node == 24
+        run: npm run coverage
+      - name: Tests
+        if: matrix.os != 'ubuntu-latest' || matrix.node != 24
+        run: npm test
 
   secrets:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 0
+          fetch-depth: 0 # gitleaks scans the whole history
+          persist-credentials: false
       - uses: gitleaks/gitleaks-action@e0c47f4f8be36e29cdc102c57e68cb5cbf0e8d1e # v3.0.0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

@@ -1,6 +1,6 @@
 {
   "name": "makerworld-mcp",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "MakerWorld MCP V2: unofficial MCP server for makerworld.com — search and inspect 3D models, print profiles, creators, collections and contests; with a Bambu Lab account also downloads, your library, comments and ratings.",
   "type": "module",
   "license": "MIT",
@@ -44,8 +44,8 @@
     "test:watch": "vitest",
     "coverage": "vitest run --coverage",
     "e2e": "vitest run --config vitest.e2e.config.ts",
-    "inspect": "npx @modelcontextprotocol/inspector node dist/index.js",
-    "prepublishOnly": "npm run build"
+    "inspect": "npx @modelcontextprotocol/inspector@2.17.0 node dist/index.js",
+    "prepack": "npm run build"
   },
   "dependencies": {
     "@modelcontextprotocol/server": "^2.4.0",
@@ -54,7 +54,7 @@
   "devDependencies": {
     "@biomejs/biome": "^2.6.9",
     "@modelcontextprotocol/client": "^2.4.0",
-    "@types/node": "^26.6.11",
+    "@types/node": "^22.20.7",
     "@vitest/coverage-v8": "^5.1.2",
     "tsup": "^9.0.0",
     "tsx": "^4.23.15",

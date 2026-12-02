@@ -1,6 +1,6 @@
-import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { login, logout, status } from "../../src/cli.js";
 import { loadConfig } from "../../src/config.js";
@@ -23,22 +23,33 @@ beforeEach(() => {
 });
 afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
+// Windows has no Unix permission bits: Node reports 0o666/0o777 whatever was asked for.
+const posix = process.platform !== "win32";
+const mode = (path: string) => statSync(path).mode & 0o777;
+
 describe("token file", () => {
   it("is written for the user only and read back", () => {
     const file = storeToken(join(dir, "nested"), "tok-1", 3600, Date.parse("2026-12-01T00:00:00Z"));
     expect(file).toBe(tokenFile(join(dir, "nested")));
-    expect(statSync(file).mode & 0o777).toBe(0o600);
-    expect(statSync(join(dir, "nested")).mode & 0o777).toBe(0o700);
+    if (posix) {
+      expect(mode(file)).toBe(0o600);
+      expect(mode(join(dir, "nested"))).toBe(0o700);
+    }
     expect(readStoredToken(join(dir, "nested"), Date.parse("2026-12-01T00:30:00Z"))).toMatchObject({
       token: "tok-1",
       expiresAt: "2026-12-01T01:00:00.000Z",
     });
   });
 
-  it("tightens the permissions of an existing file", () => {
+  it("tightens the permissions of an existing file and folder and leaves no temporary file", () => {
     writeFileSync(tokenFile(dir), "{}", { mode: 0o644 });
+    chmodSync(dir, 0o755);
     storeToken(dir, "tok-2");
-    expect(statSync(tokenFile(dir)).mode & 0o777).toBe(0o600);
+    if (posix) {
+      expect(mode(tokenFile(dir))).toBe(0o600);
+      expect(mode(dir)).toBe(0o700);
+    }
+    expect(readdirSync(dir)).toEqual([basename(tokenFile(dir))]);
   });
 
   it("ignores expired, empty and broken files", () => {
@@ -147,17 +158,28 @@ describe("login, logout and status commands", () => {
     expect(readStoredToken(dir)).toBeUndefined();
   });
 
-  it("status and logout report the token source without showing it", () => {
-    const none = io([]);
-    status(config(), none);
+  it("status and logout report the token source without showing it", async () => {
+    const profiles = fakeApi([
+      ({ path, headers }) =>
+        path === "/design-user-service/my/profile"
+          ? headers.get("authorization") === "Bearer stored-token"
+            ? json(myProfile)
+            : json({ error: "token expired" }, 401)
+          : undefined,
+    ]);
+    const none = io([], profiles.fetch);
+    expect(await status(config(), none)).toBe(0);
     expect(none.lines.join("\n")).toContain("makerworld-mcp login");
+    expect(profiles.calls).toHaveLength(0);
     storeToken(dir, "stored-token", 86_400 * 90, Date.now());
-    const stored = io([]);
-    status(config(), stored);
+    const stored = io([], profiles.fetch);
+    expect(await status(config(), stored)).toBe(0);
     expect(stored.lines.join("\n")).toMatch(/token from .*token\.json, valid until \d{4}-\d\d-\d\d/);
-    const env = io([]);
-    status(config({ MAKERWORLD_TOKEN: "env-token" }), env);
+    expect(stored.lines.join("\n")).toContain("signed in as @testprinter");
+    const env = io([], profiles.fetch);
+    expect(await status(config({ MAKERWORLD_TOKEN: "env-token" }), env)).toBe(1);
     expect(env.lines.join("\n")).toContain("MAKERWORLD_TOKEN");
+    expect(env.lines.join("\n")).toContain("refuses the token");
     const out = io([]);
     expect(logout(config({ MAKERWORLD_TOKEN: "env-token" }), out)).toBe(0);
     expect(out.lines.join("\n")).toContain("Removed the stored token");

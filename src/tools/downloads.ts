@@ -5,15 +5,16 @@
  * (Bambu Lab hosts only, https only, no redirects), limited in size and written below the download
  * folder. The signed URL never leaves this module.
  */
-import { createWriteStream } from "node:fs";
-import { mkdir, rename, rm, stat } from "node:fs/promises";
-import { basename, join, resolve, sep } from "node:path";
+import { randomBytes } from "node:crypto";
+import { constants, createWriteStream } from "node:fs";
+import { copyFile, link, mkdir, rename, rm } from "node:fs/promises";
+import { basename, dirname, join, resolve, sep } from "node:path";
 import { Readable, Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import * as z from "zod/v4";
-import { didYouMean } from "../lib/text.js";
+import { suggest } from "../lib/text.js";
 import { type FetchLike, MakerWorldApiError } from "../mw/client.js";
-import { defaultProfile, fileSize, modelUrl } from "../mw/mappers.js";
+import { defaultProfile, fileSize, isHttpsOn, modelUrl, walkFiles } from "../mw/mappers.js";
 import type { ModelFile } from "../mw/types.js";
 import { requireAccount } from "./account.js";
 import {
@@ -31,23 +32,46 @@ import {
 const DOWNLOAD_HOSTS = [".bblmw.com", ".bambulab.com", ".bambulab.cn"];
 
 export function isDownloadHost(url: string): boolean {
-  try {
-    const u = new URL(url);
-    return u.protocol === "https:" && DOWNLOAD_HOSTS.some((h) => u.hostname.endsWith(h));
-  } catch {
-    return false;
-  }
+  return isHttpsOn(url, DOWNLOAD_HOSTS);
 }
 
-/** A file name that is safe inside the download folder: no path parts, no control characters. */
+/** Longest file name in bytes; leaves room for ` (999)` and the temporary suffix below 255. */
+const MAX_NAME_BYTES = 200;
+/** Names Windows reserves for devices, with or without an extension. */
+const WINDOWS_RESERVED = /^(con|prn|aux|nul|com\d|lpt\d)$/i;
+
+/** `s` cut to at most `max` UTF-8 bytes, without splitting a character. */
+function clipBytes(s: string, max: number): string {
+  if (Buffer.byteLength(s) <= max) return s;
+  let out = "";
+  for (const ch of s) {
+    if (Buffer.byteLength(out + ch) > max) break;
+    out += ch;
+  }
+  return out.trimEnd();
+}
+
+/**
+ * A file name that is safe inside the download folder on every system: no path parts, no control
+ * or reserved characters, not hidden, no Windows device name, at most 200 bytes with the
+ * extension kept.
+ */
 export function safeFileName(name: string | undefined, fallback: string): string {
   const cleaned = basename((name ?? "").replace(/\\/g, "/"))
     // biome-ignore lint/suspicious/noControlCharactersInRegex: control characters are what is removed
     .replace(/[\u0000-\u001f<>:"|?*]/g, "_")
-    .replace(/^\.+/, "")
     .trim()
-    .slice(0, 180);
-  return cleaned || fallback;
+    .replace(/^\.+/, "")
+    .replace(/[. ]+$/, "")
+    .trim();
+  if (!cleaned) return fallback;
+  const dot = cleaned.lastIndexOf(".");
+  const hasExt = dot > 0 && cleaned.length - dot <= 16;
+  let stem = hasExt ? cleaned.slice(0, dot) : cleaned;
+  const ext = hasExt ? cleaned.slice(dot) : "";
+  if (WINDOWS_RESERVED.test(stem.trim())) stem = `_${stem}`;
+  stem = clipBytes(stem, MAX_NAME_BYTES - Buffer.byteLength(ext));
+  return stem ? `${stem}${ext}` : fallback;
 }
 
 interface FlatFile {
@@ -57,32 +81,55 @@ interface FlatFile {
 }
 
 /** The creator's model files without their folders. */
-export function flatFiles(files: ModelFile[] | undefined | null, prefix = ""): FlatFile[] {
-  return (files ?? []).flatMap((f) => {
-    const name = `${prefix}${f.modelName ?? ""}`;
-    if (f.isDir || f.children?.length) return flatFiles(f.children, `${name}/`);
-    return f.modelName ? [{ name, key: f.unikey || undefined, size: f.modelSize }] : [];
-  });
+export function flatFiles(files: ModelFile[] | undefined | null): FlatFile[] {
+  return walkFiles(files).map(({ name, file }) => ({
+    name,
+    key: file.unikey || undefined,
+    size: file.modelSize,
+  }));
 }
 
-async function exists(path: string): Promise<boolean> {
-  return stat(path).then(
-    () => true,
-    () => false,
-  );
-}
-
-/** `name.ext`, or `name (2).ext` … when that exists and must be kept. */
-async function freePath(dir: string, name: string, overwrite: boolean): Promise<string> {
-  const first = join(dir, name);
-  if (overwrite || !(await exists(first))) return first;
+/** `name.ext`, then `name (2).ext`, `name (3).ext` … */
+function* candidates(target: string): Generator<string> {
+  yield target;
+  const dir = dirname(target);
+  const name = basename(target);
   const dot = name.lastIndexOf(".");
   const [stem, ext] = dot > 0 ? [name.slice(0, dot), name.slice(dot)] : [name, ""];
-  for (let i = 2; i < 1000; i++) {
-    const candidate = join(dir, `${stem} (${i})${ext}`);
-    if (!(await exists(candidate))) return candidate;
+  for (let i = 2; i < 1000; i++) yield join(dir, `${stem} (${i})${ext}`);
+}
+
+const code = (e: unknown) => (e as NodeJS.ErrnoException)?.code;
+
+/**
+ * Moves the finished temporary file to its name. Replacing is a rename; keeping an existing file
+ * claims the first free name with an exclusive operation, so a file created meanwhile (or by a
+ * second download of the same file) is never overwritten.
+ */
+async function place(part: string, target: string, overwrite: boolean): Promise<string> {
+  if (overwrite) {
+    await rename(part, target);
+    return target;
   }
-  throw new InputError(`Too many files named ${name} in ${dir}. Pass overwrite: true or tidy the folder.`);
+  for (const path of candidates(target)) {
+    try {
+      await link(part, path);
+    } catch (e) {
+      if (code(e) === "EEXIST") continue;
+      // File systems without hard links (FAT, some network drives): an exclusive copy.
+      try {
+        await copyFile(part, path, constants.COPYFILE_EXCL);
+      } catch (e2) {
+        if (code(e2) === "EEXIST") continue;
+        throw e2;
+      }
+    }
+    await rm(part, { force: true });
+    return path;
+  }
+  throw new InputError(
+    `Too many files named ${basename(target)} in ${dirname(target)}. Pass overwrite: true or tidy the folder.`,
+  );
 }
 
 const foreignHost = () =>
@@ -92,55 +139,92 @@ const foreignHost = () =>
     "MakerWorld answered with a download address outside its own file servers; nothing was downloaded.",
   );
 
+/** Without a byte from the file server for this long, the download is given up. */
+const STALL_MS = 60_000;
+
 export interface SavedFile {
   path: string;
   bytes: number;
 }
 
-/** Fetches a signed URL into `target`. Partial files are removed on failure. */
+/**
+ * Fetches a signed URL into `target` (or the first free `target (n)` when `overwrite` is false).
+ * Partial files are removed on failure. Error messages never contain the signed URL.
+ */
 export async function saveDownload(
   fetchImpl: FetchLike,
   url: string,
   target: string,
   maxBytes: number,
   signal?: AbortSignal,
+  opts: { overwrite?: boolean; stallMs?: number } = {},
 ): Promise<SavedFile> {
   if (!isDownloadHost(url)) throw foreignHost();
-  const res = await fetchImpl(url, { redirect: "error", signal });
-  if (!res.ok || !res.body) {
-    await res.body?.cancel().catch(() => undefined);
-    throw new MakerWorldApiError(
-      res.status,
-      "",
-      `The file server answered HTTP ${res.status}. Download links are valid for a short time only; call the tool again.`,
-    );
-  }
-  const tooBig = () =>
-    new MakerWorldApiError(
-      413,
-      "",
-      `The file is larger than the download limit of ${fileSize(maxBytes)} (MW_MAX_DOWNLOAD_MB); nothing was kept.`,
-    );
-  if (Number(res.headers.get("content-length") ?? 0) > maxBytes) {
-    await res.body.cancel().catch(() => undefined);
-    throw tooBig();
-  }
-  const part = `${target}.part`;
-  let bytes = 0;
-  const counter = new Transform({
-    transform(chunk: Buffer, _enc, done) {
-      bytes += chunk.length;
-      done(bytes > maxBytes ? tooBig() : null, chunk);
-    },
-  });
+  const stallMs = opts.stallMs ?? STALL_MS;
+  const stalled = new AbortController();
+  let timer = setTimeout(() => stalled.abort(), stallMs);
+  const alive = () => {
+    clearTimeout(timer);
+    timer = setTimeout(() => stalled.abort(), stallMs);
+  };
+  const both = signal ? AbortSignal.any([signal, stalled.signal]) : stalled.signal;
+  const part = `${target}.${randomBytes(6).toString("hex")}.part`;
+  let created = false;
   try {
-    await pipeline(Readable.fromWeb(res.body as never), counter, createWriteStream(part), { signal });
-    await rename(part, target);
+    const res = await fetchImpl(url, { redirect: "error", signal: both });
+    if (!res.ok || !res.body) {
+      await res.body?.cancel().catch(() => undefined);
+      throw new MakerWorldApiError(
+        res.status,
+        "",
+        `The file server answered HTTP ${res.status}. Download links are valid for a short time only; call the tool again.`,
+      );
+    }
+    const tooBig = () =>
+      new MakerWorldApiError(
+        413,
+        "",
+        `The file is larger than the download limit of ${fileSize(maxBytes)} (MW_MAX_DOWNLOAD_MB); nothing was kept.`,
+      );
+    if (Number(res.headers.get("content-length") ?? 0) > maxBytes) {
+      await res.body.cancel().catch(() => undefined);
+      throw tooBig();
+    }
+    let bytes = 0;
+    const counter = new Transform({
+      transform(chunk: Buffer, _enc, done) {
+        alive();
+        bytes += chunk.length;
+        done(bytes > maxBytes ? tooBig() : null, chunk);
+      },
+    });
+    const out = createWriteStream(part, { flags: "wx" });
+    created = true;
+    await pipeline(Readable.fromWeb(res.body as never), counter, out, { signal: both });
+    const path = await place(part, target, opts.overwrite ?? false);
+    created = false;
+    return { path, bytes };
   } catch (e) {
-    await rm(part, { force: true });
-    throw e;
+    if (e instanceof MakerWorldApiError || e instanceof InputError) throw e;
+    if (signal?.aborted) throw e;
+    if (stalled.signal.aborted)
+      throw new MakerWorldApiError(
+        0,
+        "",
+        `MakerWorld's file server sent nothing for ${Math.round(stallMs / 1000)} seconds; the download was given up. Call the tool again.`,
+      );
+    // File system errors (no space, no permission) are not network trouble.
+    if ((e as NodeJS.ErrnoException)?.syscall) throw e;
+    const cause = code((e as { cause?: unknown })?.cause);
+    throw new MakerWorldApiError(
+      0,
+      "",
+      `Could not reach MakerWorld's file server${cause ? ` (${cause})` : ""}. Check the network connection and call the tool again.`,
+    );
+  } finally {
+    clearTimeout(timer);
+    if (created) await rm(part, { force: true });
   }
-  return { path: target, bytes };
 }
 
 export function registerDownloadTools(env: ToolEnv) {
@@ -166,7 +250,12 @@ export function registerDownloadTools(env: ToolEnv) {
           .optional()
           .describe("Replace an existing file of the same name (default: keep both)."),
       }),
-      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true },
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: false,
+        openWorldHint: true,
+      },
     },
     safe(async (a, ctx) => {
       const c = requireAccount(env.client());
@@ -186,7 +275,7 @@ export function registerDownloadTools(env: ToolEnv) {
           files.find((f) => basename(f.name).toLowerCase() === wanted);
         if (!file)
           throw new InputError(
-            `"${title}" has no model file named "${a.file}".${didYouMean(
+            `"${title}" has no model file named "${a.file}".${suggest(
               a.file,
               files.map((f) => f.name),
             )} Files: ${
@@ -234,14 +323,12 @@ export function registerDownloadTools(env: ToolEnv) {
       if (!dir.startsWith(root + sep))
         throw new InputError("The download folder could not be built for this model.");
       await mkdir(dir, { recursive: true });
-      const target = await freePath(
-        dir,
-        safeFileName(info.name, safeFileName(fallbackName, `${id}.bin`)),
-        !!a.overwrite,
-      );
+      const target = join(dir, safeFileName(info.name, safeFileName(fallbackName, `${id}.bin`)));
       if (!target.startsWith(dir + sep))
         throw new InputError("The file name of this download is not usable.");
-      const saved = await saveDownload(c.fetchImpl, info.url, target, config.maxDownloadBytes, signal);
+      const saved = await saveDownload(c.fetchImpl, info.url, target, config.maxDownloadBytes, signal, {
+        overwrite: !!a.overwrite,
+      });
 
       const license = design.license || undefined;
       return text(

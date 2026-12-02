@@ -1,21 +1,11 @@
-/** The signed-in account: who it is, what it published, what it liked and saved. Local servers only. */
+/** The signed-in account: who it is, what it published, what it liked and saved. */
 import * as z from "zod/v4";
+import { readStoredToken } from "../mw/auth.js";
 import { LOGIN_HINT, MakerWorldApiError, type MakerWorldClient } from "../mw/client.js";
-import { day, modelSummary, profileSummary, userDetail } from "../mw/mappers.js";
+import { day, modelSummary, oneLine, profileSummary, userDetail } from "../mw/mappers.js";
 import type { MyCollection, MyRating } from "../mw/types.js";
-import { modelList, profileLine, userText } from "./format.js";
-import {
-  bullet,
-  limitArg,
-  n,
-  offsetArg,
-  paging,
-  pagingLine,
-  READ,
-  safe,
-  type ToolEnv,
-  text,
-} from "./util.js";
+import { modelLine, profileLine, userText } from "./format.js";
+import { bullet, limitArg, listResult, n, offsetArg, READ, safe, type ToolEnv, text } from "./util.js";
 
 /** Stops a tool before its first request when the server has no account. */
 export function requireAccount(c: MakerWorldClient): MakerWorldClient {
@@ -34,7 +24,7 @@ export interface MyCollectionSummary {
 export function myCollectionSummary(c: MyCollection): MyCollectionSummary {
   return {
     id: c.id ?? 0,
-    title: c.title?.trim() || undefined,
+    title: oneLine(c.title),
     models: c.designCnt,
     private: c.status === 1 || undefined,
     is_default: c.isDefault || undefined,
@@ -59,9 +49,9 @@ export function myRatingSummary(r: MyRating): MyRatingSummary {
   return {
     rating_id: r.id ?? 0,
     model_id: r.designId || r.design?.id || undefined,
-    model: r.design?.title || undefined,
+    model: oneLine(r.design?.title),
     profile_id: r.instanceId || r.instance?.id || undefined,
-    profile: r.instance?.title || undefined,
+    profile: oneLine(r.instance?.title),
     stars: r.score || undefined,
     text: r.content?.trim() || undefined,
     printed: r.score ? r.successPrinted : undefined,
@@ -95,6 +85,10 @@ export function registerAccountTools(env: ToolEnv) {
         liked_models: me.myLikeCount,
         default_license: me.defaultLicense || undefined,
         unread_notifications: unread?.unreadTotal ?? unread?.total,
+        // Only the date: the token itself never leaves the server. MAKERWORLD_TOKEN has no known expiry.
+        token_expires: env.config.token
+          ? undefined
+          : readStoredToken(env.config.configDir)?.expiresAt?.slice(0, 10),
       };
       return text(
         [
@@ -107,6 +101,8 @@ export function registerAccountTools(env: ToolEnv) {
             account.default_license && `Default license for uploads: ${account.default_license}`,
             unread &&
               `Unread notifications: ${n(account.unread_notifications)} (comments ${n(unread.commentCount)}, models ${n(unread.designCount)}, system ${n(unread.systemCount)})`,
+            account.token_expires &&
+              `Sign-in valid until ${account.token_expires}; then run \`makerworld-mcp login\` again.`,
           ]),
         ].join("\n"),
         { structuredContent: { user, account } },
@@ -134,27 +130,27 @@ export function registerAccountTools(env: ToolEnv) {
       const page = { limit: a.limit ?? 20, offset: a.offset ?? 0 };
       if (kind === "print_profiles") {
         const res = await c.myPrintProfiles(page, signal);
-        const profiles = (res.hits ?? []).map((i) => profileSummary(i));
-        return text(
-          [
-            pagingLine(res.total, page.offset, profiles.length, "print profiles"),
-            profiles.map((p, i) => `${page.offset + i + 1}. ${profileLine(p)}`).join("\n"),
-          ]
-            .filter(Boolean)
-            .join("\n\n"),
-          { structuredContent: { ...paging(res.total, page.offset, profiles.length), kind, profiles } },
-        );
+        const hits = res.hits ?? [];
+        return listResult({
+          page: { ...page, total: res.total, raw: hits.length },
+          noun: "print profiles",
+          items: hits.map((i) => profileSummary(i)),
+          key: "profiles",
+          line: (p, i) => `${i}. ${profileLine(p)}`,
+          extra: { kind },
+        });
       }
       const res =
         kind === "drafts" ? await c.myDrafts(page, signal) : await c.myPublished("ALL", page, signal);
-      const models = (res.hits ?? []).map(modelSummary);
-      const noun = kind === "drafts" ? "drafts" : "published models";
-      return text(
-        [pagingLine(res.total, page.offset, models.length, noun), modelList(models, page.offset)]
-          .filter(Boolean)
-          .join("\n\n"),
-        { structuredContent: { ...paging(res.total, page.offset, models.length), kind, models } },
-      );
+      const hits = res.hits ?? [];
+      return listResult({
+        page: { ...page, total: res.total, raw: hits.length },
+        noun: kind === "drafts" ? "drafts" : "published models",
+        items: hits.map(modelSummary),
+        key: "models",
+        line: modelLine,
+        extra: { kind },
+      });
     }),
   );
 
@@ -178,61 +174,52 @@ export function registerAccountTools(env: ToolEnv) {
       const page = { limit: a.limit ?? 20, offset: a.offset ?? 0 };
       if (kind === "collections") {
         const res = await c.myCollections(page, signal);
-        const collections = (res.hits ?? []).map(myCollectionSummary);
-        return text(
-          [
-            pagingLine(res.total, page.offset, collections.length, "collections"),
-            collections
-              .map(
-                (x, i) =>
-                  `${page.offset + i + 1}. ${x.title ?? "(untitled)"} — collection ${x.id}${x.is_default ? " (default)" : ""}${x.private ? " · private" : ""} · ${n(x.models)} models`,
-              )
-              .join("\n"),
-          ]
-            .filter(Boolean)
-            .join("\n\n"),
-          { structuredContent: { ...paging(res.total, page.offset, collections.length), kind, collections } },
-        );
+        const hits = res.hits ?? [];
+        return listResult({
+          page: { ...page, total: res.total, raw: hits.length },
+          noun: "collections",
+          items: hits.map(myCollectionSummary),
+          key: "collections",
+          line: (x, i) =>
+            `${i}. ${x.title ?? "(untitled)"} — collection ${x.id}${x.is_default ? " (default)" : ""}${x.private ? " · private" : ""} · ${n(x.models)} models`,
+          extra: { kind },
+        });
       }
       if (kind === "ratings") {
         const res = await c.myRatings(page, signal);
-        const ratings = (res.hits ?? []).map(myRatingSummary);
-        return text(
-          [
-            pagingLine(res.total, page.offset, ratings.length, "ratings"),
-            ratings
-              .map(
-                (r, i) =>
-                  `${page.offset + i + 1}. ${r.pending ? "Waiting for your rating" : `★ ${r.stars}`} — ${r.model ?? "model"} (id ${r.model_id ?? "?"}), profile ${r.profile_id ?? "?"}${r.profile ? ` "${r.profile}"` : ""} · rating ${r.rating_id}${r.date ? ` · ${r.date}` : ""}${r.text ? `\n   ${r.text}` : ""}`,
-              )
-              .join("\n"),
-          ]
-            .filter(Boolean)
-            .join("\n\n"),
-          { structuredContent: { ...paging(res.total, page.offset, ratings.length), kind, ratings } },
-        );
+        const hits = res.hits ?? [];
+        return listResult({
+          page: { ...page, total: res.total, raw: hits.length },
+          noun: "ratings",
+          items: hits.map(myRatingSummary),
+          key: "ratings",
+          line: (r, i) =>
+            `${i}. ${r.pending ? "Waiting for your rating" : `★ ${r.stars}`} — ${r.model ?? "model"} (id ${r.model_id ?? "?"}), profile ${r.profile_id ?? "?"}${r.profile ? ` "${r.profile}"` : ""} · rating ${r.rating_id}${r.date ? ` · ${r.date}` : ""}${r.text ? `\n   ${r.text}` : ""}`,
+          extra: { kind },
+        });
       }
       const res =
         kind === "history"
           ? await c.myHistory(page, signal).then((r) => ({
               total: r.total,
+              raw: r.hits?.length ?? 0,
               hits: (r.hits ?? []).flatMap((h) => (h.design ? [h.design] : [])),
             }))
-          : kind === "following"
-            ? await c.myFollowingFeed(page, signal)
-            : await c.myLikes(page, signal);
-      const models = (res.hits ?? []).map(modelSummary);
-      const noun = {
-        liked: "liked models",
-        history: "viewed models",
-        following: "models of followed creators",
-      }[kind];
-      return text(
-        [pagingLine(res.total, page.offset, models.length, noun), modelList(models, page.offset)]
-          .filter(Boolean)
-          .join("\n\n"),
-        { structuredContent: { ...paging(res.total, page.offset, models.length), kind, models } },
-      );
+          : await (kind === "following" ? c.myFollowingFeed(page, signal) : c.myLikes(page, signal)).then(
+              (r) => ({ total: r.total, raw: r.hits?.length ?? 0, hits: r.hits ?? [] }),
+            );
+      return listResult({
+        page: { ...page, total: res.total, raw: res.raw },
+        noun: {
+          liked: "liked models",
+          history: "viewed models",
+          following: "models of followed creators",
+        }[kind],
+        items: res.hits.map(modelSummary),
+        key: "models",
+        line: modelLine,
+        extra: { kind },
+      });
     }),
   );
 }

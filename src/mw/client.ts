@@ -53,6 +53,9 @@ export const DEFAULT_MIN_INTERVAL_MS = 300;
 export const DEFAULT_MAX_PER_MINUTE = 30;
 /** After an HTTP 429 no request goes out for this long. */
 export const RATE_LIMIT_PAUSE_MS = 60_000;
+/** Bounds for the pause after HTTP 429: `Retry-After: 0` must not lift it, a day must not stop the server. */
+const MIN_RATE_LIMIT_PAUSE_MS = 5_000;
+const MAX_RATE_LIMIT_PAUSE_MS = 15 * 60_000;
 
 export class MakerWorldApiError extends Error {
   readonly status: number;
@@ -145,7 +148,20 @@ export class Throttle {
     if (at - now > this.maxWaitMs) throw new ThrottleBusyError(at - now, this.maxPerMinute);
     this.next = at + this.minIntervalMs;
     if (this.maxPerMinute > 0) this.starts.push(at);
-    if (at > now) await sleep(at - now, signal);
+    if (at <= now) return;
+    try {
+      await sleep(at - now, signal);
+    } catch (err) {
+      this.release(at);
+      throw err;
+    }
+  }
+
+  /** Gives back the slot of a request that was cancelled while it waited. */
+  private release(at: number): void {
+    const i = this.starts.lastIndexOf(at);
+    if (i >= 0) this.starts.splice(i, 1);
+    if (this.next === at + this.minIntervalMs) this.next = at;
   }
 }
 
@@ -189,8 +205,6 @@ export interface RequestOptions {
   query?: Record<string, string | number | boolean | undefined | null>;
   body?: unknown;
   signal?: AbortSignal;
-  /** Return the raw Response instead of parsing JSON. */
-  raw?: boolean;
   timeoutMs?: number;
   /** Keep the answer of this GET for a while (per account). */
   cache?: CacheTtl;
@@ -334,7 +348,7 @@ export class MakerWorldClient {
       if (v === undefined || v === null || v === "") continue;
       url.searchParams.set(k, String(v));
     }
-    if (opts.cache && method === "GET" && !opts.raw) {
+    if (opts.cache && method === "GET") {
       const cached = await this.cache
         .of(opts.cache)
         .getOrSet(
@@ -349,7 +363,8 @@ export class MakerWorldClient {
 
   /** Forget the cached answers of a path (with any query) after a change, so the next read shows it. */
   forget(path: string): void {
-    const prefix = `${this.cacheScope}\n${this.baseUrl}${path}`;
+    // Keys hold `URL.href`, which normalises the address (case of the host, default port).
+    const prefix = `${this.cacheScope}\n${new URL(this.baseUrl + path).href}`;
     for (const ttl of ["short", "medium", "long"] as const) this.cache.of(ttl).deletePrefix(prefix);
   }
 
@@ -376,6 +391,9 @@ export class MakerWorldClient {
         if (err instanceof ThrottleBusyError) throw this.budgetUsedUp(path, err);
         throw err;
       }
+      // Another request may have been rate-limited while this one waited for its turn.
+      const pausedNow = this.throttle.pausedFor();
+      if (pausedNow > 0) throw this.rateLimited(path, pausedNow);
       const limit = withTimeout(opts.signal, timeoutMs);
       let res: Response;
       try {
@@ -424,7 +442,8 @@ export class MakerWorldClient {
         }
         if (res.status === 429) {
           // Not repeated: a burst limit for the whole IP only gets longer with more requests.
-          this.throttle.pause(parseRetryAfter(res.headers.get("retry-after")) ?? RATE_LIMIT_PAUSE_MS);
+          const wanted = parseRetryAfter(res.headers.get("retry-after")) ?? RATE_LIMIT_PAUSE_MS;
+          this.throttle.pause(Math.min(MAX_RATE_LIMIT_PAUSE_MS, Math.max(MIN_RATE_LIMIT_PAUSE_MS, wanted)));
         }
         const hint = hintFor(res.status, this.authenticated, challenge);
         throw new MakerWorldApiError(
@@ -436,7 +455,6 @@ export class MakerWorldClient {
           details,
         );
       }
-      if (opts.raw) return { value: res, size: 0 };
       if (res.status === 204) return { value: undefined, size: 0 };
       try {
         const text = await res.text();
@@ -672,7 +690,8 @@ export class MakerWorldClient {
   // answer 200 with an empty body, except follow (`{needSubscriptionToast}`), the membership update
   // (`{total}`) and collection create (`{id, favorites}`). Posting a comment answers with the whole
   // comment (`id`, `content`, `user`, …) and needs no `message` field; deleting it with
-  // `{commentId}` answers 200 with an empty body. Not checked live: replies and ratings.
+  // `{commentId}` answers 200 with an empty body. Replies and rating update/delete were checked
+  // live on the same day; a deleted rating is gone for good (no new one is offered for the profile).
 
   async setLike(designId: number, on: boolean, signal?: AbortSignal) {
     await this.mine(`/design-service/design/${designId}/like`, {
@@ -700,8 +719,8 @@ export class MakerWorldClient {
     this.forget(`/design-service/design/${designId}`);
     this.forget("/design-service/favorites/");
   }
-  createCollection(c: { title: string; description?: string; status: number }, signal?: AbortSignal) {
-    return this.mine<CreatedCollection>("/design-service/my/favorites", {
+  async createCollection(c: { title: string; description?: string; status: number }, signal?: AbortSignal) {
+    const made = await this.mine<CreatedCollection>("/design-service/my/favorites", {
       method: "POST",
       body: {
         title: c.title,
@@ -713,6 +732,8 @@ export class MakerWorldClient {
       },
       signal,
     });
+    this.forget("/design-service/favorites/");
+    return made;
   }
   async updateCollection(
     id: number,
@@ -741,7 +762,7 @@ export class MakerWorldClient {
       body: { content, images: [], atCommentId: 0 },
       signal,
     });
-    this.forget("/comment-service/comment");
+    this.forget("/comment-service/commentandrating");
     return res;
   }
   async deleteComment(commentId: number, signal?: AbortSignal) {
@@ -750,7 +771,7 @@ export class MakerWorldClient {
       body: { commentId },
       signal,
     });
-    this.forget("/comment-service/comment");
+    this.forget("/comment-service/commentandrating");
   }
   async updateRating(
     ratingId: number,

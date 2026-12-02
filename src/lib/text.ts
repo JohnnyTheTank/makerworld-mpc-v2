@@ -1,4 +1,4 @@
-/** Small text utilities: fuzzy matching, normalisation, truncation. */
+/** Small text utilities: fuzzy matching and normalisation. */
 
 export function levenshtein(a: string, b: string): number {
   if (a === b) return 0;
@@ -26,36 +26,20 @@ export function fold(s: string): string {
     .trim();
 }
 
-/** Candidates folded once, for repeated `didYouMean` calls against the same list. */
-export interface FoldedCandidates {
-  values: string[];
-  folded: string[];
-}
-
-export function foldCandidates(values: Iterable<string>): FoldedCandidates {
-  const list = [...values];
-  return { values: list, folded: list.map(fold) };
-}
-
 /**
  * One lookup costs |input| × the candidates' total length, and inputs come from callers: inputs
- * longer than `MAX_SUGGEST_INPUT` get no suggestions, and code that looks up one name per
- * caller-sent key suggests for the first `MAX_SUGGESTION_LOOKUPS` names only.
+ * longer than `MAX_SUGGEST_INPUT` get no suggestions.
  */
 export const MAX_SUGGEST_INPUT = 200;
-export const MAX_SUGGESTION_LOOKUPS = 25;
 
 /** Highest relative edit distance that still counts as a suggestion. */
 const MAX_SCORE = 0.5;
 
 /** Closest candidates by edit distance (relative to length). */
-export function didYouMean(
-  input: string,
-  candidates: Iterable<string> | FoldedCandidates,
-  max = 3,
-): string[] {
+export function didYouMean(input: string, candidates: Iterable<string>, max = 3): string[] {
   if ((input?.length ?? 0) > MAX_SUGGEST_INPUT) return [];
-  const { values, folded } = "folded" in candidates ? candidates : foldCandidates(candidates);
+  const values = [...candidates];
+  const folded = values.map(fold);
   const f = fold(input);
   const scored: [string, number][] = [];
   for (let i = 0; i < values.length; i++) {
@@ -78,18 +62,8 @@ export function didYouMean(
     .map(([c]) => c);
 }
 
-export function truncate(s: string, max: number): string {
-  return s.length <= max ? s : `${s.slice(0, max - 1)}…`;
-}
-
-export function plural(n: number, word: string, pluralWord = `${word}s`): string {
-  return `${n} ${n === 1 ? word : pluralWord}`;
-}
-
-/** Compact JSON for tool output. */
-export function compactJson(value: unknown, maxChars = 12_000): string {
-  const s = JSON.stringify(value, null, 1);
-  return s.length > maxChars
-    ? `${s.slice(0, maxChars)}\n… (truncated; ${s.length - maxChars} more characters)`
-    : s;
+/** ` Did you mean "a", "b"?` for appending to an error message, or "" when nothing is close. */
+export function suggest(input: string, candidates: Iterable<string>): string {
+  const near = didYouMean(input, candidates);
+  return near.length ? ` Did you mean ${near.map((s) => `"${s}"`).join(", ")}?` : "";
 }

@@ -1,0 +1,2 @@
+# Test values that gitleaks takes for keys (fingerprint: commit:file:rule:line).
+d6fe9916cec1e992ea4c870268c517dc583723a8:test/unit/client.test.ts:generic-api-key:294

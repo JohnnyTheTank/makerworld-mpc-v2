@@ -27,7 +27,7 @@
 > Community project, not affiliated with Bambu Lab. MakerWorld has no public API: this server uses the API of the website and the Bambu Handy app, which can change or stop working without notice.
 
 > [!WARNING]
-> Pre-release: version 0.1.0 is not on npm yet. Until the first release, run the server from a checkout ([Development](docs/development.md)). Replies and ratings follow the website's own requests but have not been tried against a live account yet; see the [changelog](CHANGELOG.md).
+> Version 0.2.0 is on GitHub only and not on npm yet, so the `npx makerworld-mcp` commands below do not work yet. Until then, install the Claude Desktop extension from the [latest release](https://github.com/JohnnyTheTank/makerworld-mpc-v2/releases/latest) or run the server from a checkout ([Run locally](#run-locally)). Replies and ratings follow the website's own requests but have not been tried against a live account yet; see the [changelog](CHANGELOG.md).
 
 ## What you can do
 
@@ -38,11 +38,36 @@
 
 ## Quickstart
 
-```bash
-npx -y makerworld-mcp
-```
+The server runs on your computer over stdio and needs [Node.js](https://nodejs.org) 22 or newer (`node --version`), except as a Claude Desktop extension. Searching and reading need no account and no API key; the account tools tell you how to sign in until you did ([Your account](#your-account)). There is no hosted version: see the [FAQ](#faq).
 
-That starts the server on your computer over stdio. Searching and reading need no account and no API key; the account tools tell you how to sign in until you did ([Your account](#your-account)). There is no hosted version: see the [FAQ](#faq).
+> [!IMPORTANT]
+> **Before the npm release** (now): `npx -y makerworld-mcp` does not work yet. Build the server from a checkout instead:
+>
+> ```bash
+> git clone https://github.com/JohnnyTheTank/makerworld-mpc-v2.git
+> cd makerworld-mpc-v2
+> npm ci && npm run build
+> pwd   # the absolute path to use below
+> ```
+>
+> In every client snippet below, replace `npx -y makerworld-mcp` with `node /absolute/path/to/makerworld-mpc-v2/dist/index.js` (on Windows e.g. `C:/Users/you/makerworld-mpc-v2/dist/index.js`; forward slashes work and need no escaping in JSON). Use an absolute path: clients start the server from a folder of their own, and most do not expand `~`. For example:
+>
+> ```bash
+> claude mcp add makerworld -- node /absolute/path/to/makerworld-mpc-v2/dist/index.js
+> ```
+>
+> ```json
+> {
+>   "mcpServers": {
+>     "makerworld": {
+>       "command": "node",
+>       "args": ["/absolute/path/to/makerworld-mpc-v2/dist/index.js"]
+>     }
+>   }
+> }
+> ```
+>
+> The terminal commands work the same way: `node dist/index.js login` instead of `npx -y makerworld-mcp login`. After `git pull`, run `npm ci && npm run build` again and restart your client. Or skip all this and install the Claude Desktop extension below.
 
 **Claude Code**
 
@@ -50,7 +75,7 @@ That starts the server on your computer over stdio. Searching and reading need n
 claude mcp add makerworld -- npx -y makerworld-mcp
 ```
 
-**Claude Desktop, Cursor, VS Code and other clients** — add a stdio server:
+**Claude Desktop** — `claude_desktop_config.json` (Settings → Developer → Edit Config):
 
 ```json
 {
@@ -63,7 +88,69 @@ claude mcp add makerworld -- npx -y makerworld-mcp
 }
 ```
 
-**Claude Desktop extension** — every release attaches `makerworld-mcp.mcpb`. Opening it installs the server without Node.js or a config file; the settings dialog has fields for the download folder and the optional account token.
+**Cursor** — `~/.cursor/mcp.json` for all projects, or `.cursor/mcp.json` in one project:
+
+```json
+{
+  "mcpServers": {
+    "makerworld": {
+      "command": "npx",
+      "args": ["-y", "makerworld-mcp"]
+    }
+  }
+}
+```
+
+**VS Code** — `.vscode/mcp.json` in the workspace (or *MCP: Open User Configuration* for all workspaces). VS Code uses `servers`, not `mcpServers`:
+
+```json
+{
+  "servers": {
+    "makerworld": {
+      "type": "stdio",
+      "command": "npx",
+      "args": ["-y", "makerworld-mcp"]
+    }
+  }
+}
+```
+
+**Other clients** — add a stdio server with the command `npx` and the arguments `-y makerworld-mcp`.
+
+**Claude Desktop extension** — every [release](https://github.com/JohnnyTheTank/makerworld-mpc-v2/releases/latest) attaches `makerworld-mcp.mcpb`. Opening it installs the server without Node.js or a config file. Its settings dialog has five fields, all optional: the account token, the download folder, your setup (text appended to the server instructions, e.g. your printer), *Confirm only through dialogs* and the request timeout. They map to the variables in [docs/configuration.md](docs/configuration.md). Without a token in the dialog, the extension uses the token stored by `makerworld-mcp login`.
+
+> [!TIP]
+> **Windows:** `npx` is a batch file (`npx.cmd`) there, and clients that start commands without a shell can fail with `spawn npx ENOENT`. Use `"command": "cmd"` with `"args": ["/c", "npx", "-y", "makerworld-mcp"]`, or the `node …\dist\index.js` form above.
+
+### Passing the account token
+
+The simplest way: run `makerworld-mcp login` once in a terminal ([Your account](#your-account)). It stores the token in a file only you can read, and the server picks it up from there, so the token never sits in a client's config file, which is easy to share or commit by accident.
+
+If you use a token from the browser instead, give it to the server as the environment variable `MAKERWORLD_TOKEN`:
+
+```bash
+claude mcp add --env MAKERWORLD_TOKEN=your-token makerworld -- npx -y makerworld-mcp
+```
+
+In JSON configs, add `"env": { "MAKERWORLD_TOKEN": "your-token" }` next to `"args"`. VS Code can ask for it instead of storing it:
+
+```json
+{
+  "inputs": [
+    { "type": "promptString", "id": "makerworld-token", "description": "Bambu Lab token", "password": true }
+  ],
+  "servers": {
+    "makerworld": {
+      "type": "stdio",
+      "command": "npx",
+      "args": ["-y", "makerworld-mcp"],
+      "env": { "MAKERWORLD_TOKEN": "${input:makerworld-token}" }
+    }
+  }
+}
+```
+
+Never commit a config that contains the token.
 
 ## Example prompts
 
@@ -164,7 +251,7 @@ claude mcp add makerworld -- npx -y makerworld-mcp
 </details>
 <!-- END AUTOMATED TOOLS -->
 
-The server also offers the resource template `makerworld://models/{id}` and two prompts (`find_model`, `review_model`).
+The server also offers the resource templates `makerworld://models/{id}` and `makerworld://users/{uid}` and two prompts (`find_model`, `review_model`).
 
 ## Your account
 
@@ -174,9 +261,22 @@ Account tools (🔑 above) need a sign-in. Sign in once:
 npx -y makerworld-mcp login
 ```
 
-The command asks for the e-mail address of your Bambu Lab account, has Bambu Lab send a code to it and stores the token that the code buys in `~/.config/makerworld-mcp/token.json`, readable by you only. It never asks for your password. Restart your MCP client afterwards. `npx makerworld-mcp status` shows whether a token is stored, `npx makerworld-mcp logout` removes it.
+(From a checkout before the npm release: `node dist/index.js login`.) The command asks for the e-mail address of your Bambu Lab account, has Bambu Lab send a code to it and stores the token that the code buys in a file readable by you only. It never asks for your password. Restart your MCP client afterwards. `npx -y makerworld-mcp status` shows where the token comes from (without showing it) and checks it with MakerWorld, `npx -y makerworld-mcp logout` removes the file.
 
-Accounts with two-factor authentication, and networks from which Bambu Lab blocks scripted sign-ins, use the token of the browser session instead: sign in on makerworld.com, open the developer tools → Application → Cookies → `makerworld.com`, copy the value of the cookie named `token` and set it as `MAKERWORLD_TOKEN`.
+Where the token file is:
+
+| | Path |
+|---|---|
+| macOS, Linux | `~/.config/makerworld-mcp/token.json`, or `$XDG_CONFIG_HOME/makerworld-mcp/token.json` when `XDG_CONFIG_HOME` is set |
+| Windows | `%USERPROFILE%\.config\makerworld-mcp\token.json` (the file mode 0600 has no effect there; your user profile's permissions protect it) |
+| Any system | `$MW_CONFIG_DIR/token.json` when `MW_CONFIG_DIR` is set; it wins over both |
+
+The server looks for the file with *its own* environment. If you set `MW_CONFIG_DIR` or `XDG_CONFIG_HOME` in your shell for `login`, set the same variable in the client's config too, or the server looks in the default place. A `MAKERWORLD_TOKEN` in the environment always wins over the file.
+
+> [!NOTE]
+> The e-mail code sign-in follows the community documentation of the Bambu Lab account API and has not been run against a live account yet (see the [changelog](CHANGELOG.md)). If it fails, the token of the browser session below works in any case.
+
+Accounts with two-factor authentication, and networks from which Bambu Lab blocks scripted sign-ins, use the token of the browser session instead: sign in on makerworld.com, open the developer tools → Application → Cookies → `makerworld.com`, copy the value of the cookie named `token` and set it as `MAKERWORLD_TOKEN` ([Passing the account token](#passing-the-account-token)).
 
 > [!IMPORTANT]
 > The token is valid for about three months and also opens your printers and cloud files at Bambu Lab. The server sends it to Bambu Lab only and never puts it into tool results, errors or logs. Treat it like a password.
@@ -194,12 +294,34 @@ Not offered on purpose: redeeming points, boosts, purchases, direct messages, re
 ```bash
 git clone https://github.com/JohnnyTheTank/makerworld-mpc-v2.git
 cd makerworld-mpc-v2
-npm install
+npm ci
 npm run build
-node dist/index.js            # stdio
+node dist/index.js            # stdio; waits for a client, logs to stderr
+node dist/index.js status     # or login, logout, --help
 ```
 
-All settings are environment variables: [docs/configuration.md](docs/configuration.md).
+Point your client at `node /absolute/path/to/makerworld-mpc-v2/dist/index.js` as shown in the [Quickstart](#quickstart). All settings are environment variables: [docs/configuration.md](docs/configuration.md). To try settings from a file, copy `.env.example` to `.env` and start the server with `node --env-file=.env dist/index.js`; nothing reads `.env` on its own.
+
+## Troubleshooting
+
+**Where are the logs?** The server writes to stderr only (stdout carries the protocol). On start it prints one line such as `[makerworld-mcp] 0.2.0 ready on stdio (public data only)`, or `(with account)` when it found a token. Where clients show stderr:
+
+- **Claude Code**: `/mcp` shows the server's state; start `claude --debug` for its output.
+- **Claude Desktop**: `~/Library/Logs/Claude/mcp-server-makerworld.log` on macOS, `%APPDATA%\Claude\logs\mcp-server-makerworld.log` on Windows (Settings → Developer also opens the folder; the extension's log is there too).
+- **Cursor**: View → Output → *MCP Logs*.
+- **VS Code**: Command Palette → *MCP: List Servers* → makerworld → *Show Output*.
+
+**Is my account set up?** Run `npx -y makerworld-mcp status` (or `node dist/index.js status`). It says whether the token comes from `MAKERWORLD_TOKEN`, from the token file (with the date it expires) or from nowhere, and checks a configured token with one request to MakerWorld: it names the signed-in account, or says that MakerWorld refuses the token (exit code 1). An expired token file counts as none. Run `status` with the same environment as your client: a variable set only in the client's config is not visible in your terminal, and the other way round.
+
+**The server does not start, or exits at once.** Check `node --version`: Node.js 22 or newer is required; older versions are not supported and may fail at start (npm only warns `EBADENGINE`, it does not stop). Clients started from the Dock or Start menu may find a different `node` than your terminal, e.g. one from a version manager; put the full path of the right `node` into `"command"`. On Windows see the `npx` tip in the [Quickstart](#quickstart).
+
+**"rate limited" or "budget used up".** MakerWorld blocks an IP address for minutes after about 30 requests in half a minute. So the server sends at most 30 requests per minute, 300 ms apart. A tool call that would have to wait more than 20 seconds for its turn is not sent and answers with the wait time instead. After an HTTP 429 from MakerWorld the server sends nothing for the time MakerWorld asks for (5 seconds to 15 minutes), or for 60 seconds, and every call in that time answers with the remaining wait. Wait, then ask for fewer things at once. Several servers on one network (two clients, a colleague) share the same limit. Settings: [docs/configuration.md → Requests to MakerWorld](docs/configuration.md#requests-to-makerworld).
+
+**"bot protection blocked this request".** MakerWorld answered with a Cloudflare page. Wait a few minutes; if it keeps happening, MakerWorld does not accept requests from this network (some VPNs and data centers).
+
+**`login` fails.** "two-factor authentication" or "answered HTTP … without JSON" (Bambu Lab blocks scripted sign-ins from this network) both mean: use the token of the browser session ([Your account](#your-account)). A wrong or expired code says so; run `login` again. A token that stopped working (HTTP 401) needs a new `login` or a fresh `MAKERWORLD_TOKEN`; tokens last about three months.
+
+**Behind a proxy.** Node's built-in `fetch`, which the server uses, ignores `HTTP_PROXY` and `HTTPS_PROXY` by default. On Node 24, also set `NODE_USE_ENV_PROXY=1` in the server's environment and it uses them. Otherwise the server needs direct access to `api.bambulab.com` (and Bambu Lab's file servers for downloads).
 
 ## Security
 
@@ -211,7 +333,7 @@ Titles, descriptions, comments and profiles are written by MakerWorld users and 
 
 **Is there a hosted version or a remote connector?** No, on purpose. MakerWorld limits requests per IP address, so all users of one server would share a budget of about 30 requests per minute. And the account features need your Bambu Lab token, which also opens your printers and cloud files and should not sit on a shared server. The server therefore runs on your computer only, over stdio.
 
-**Why does a tool answer "rate limited"?** MakerWorld blocks an IP address for a few minutes after a burst of requests. The server paces its requests and caches answers; when the budget is used up, a tool says how long to wait.
+**Why does a tool answer "rate limited"?** MakerWorld blocks an IP address for a few minutes after a burst of requests. The server paces its requests and caches answers; when the budget is used up, a tool says how long to wait. More in [Troubleshooting](#troubleshooting).
 
 **Can it print a model?** No. It downloads the 3MF to your computer; opening it in Bambu Studio or OrcaSlicer and printing is up to you.
 

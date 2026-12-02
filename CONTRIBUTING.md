@@ -39,8 +39,8 @@ Signed-off-by: Your Name <you@example.com>
   includes a test that fails without the fix.
 - Unit and in-process integration tests live in `test/` and run against a fake MakerWorld API
   (`test/helpers.ts`), so they need no account and send nothing to MakerWorld. `npm run coverage`
-  (run by CI) fails when coverage drops below the thresholds in `vitest.config.ts` (80% statements,
-  70% branches).
+  (run by CI) fails when coverage drops below the thresholds in `vitest.config.ts` (88% statements
+  and functions, 75% branches, 90% lines).
 - A new endpoint gets a shortened fixture in `test/fixtures/` with invented people. Fixtures and
   logs never contain a real Bambu Lab token, an e-mail address or a signed download link.
 - MakerWorld limits requests per IP address. Keep live checks (`npm run e2e`) few and slow, and do

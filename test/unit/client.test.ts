@@ -88,6 +88,28 @@ describe("Throttle", () => {
     }
   });
 
+  it("gives the slot back when a waiting request is cancelled", async () => {
+    vi.useFakeTimers();
+    try {
+      const t = new Throttle({ minIntervalMs: 0, maxPerMinute: 1, maxWaitMs: 120_000 });
+      await t.turn();
+      const stop = new AbortController();
+      const waiting = t.turn(stop.signal);
+      stop.abort(new DOMException("cancelled", "AbortError"));
+      await expect(waiting).rejects.toMatchObject({ name: "AbortError" });
+      // Without the give-back, the next request would wait two minutes instead of one.
+      let done = false;
+      const next = t.turn().then(() => {
+        done = true;
+      });
+      await vi.advanceTimersByTimeAsync(60_000);
+      await next;
+      expect(done).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("remembers a pause until it is over", () => {
     let now = 1000;
     const t = new Throttle({ minIntervalMs: 0, now: () => now });
@@ -157,6 +179,36 @@ describe("MakerWorldClient", () => {
     // Cached answers cost nothing.
     await c.design(1);
     expect(api.calls).toHaveLength(2);
+  });
+
+  it("does not send a waiting request once another one was rate-limited", async () => {
+    vi.useFakeTimers();
+    try {
+      const api = fakeApi([() => challenge(429), () => json({ id: 2 })]);
+      const c = client(api, { throttle: new Throttle({ minIntervalMs: 1000 }) });
+      const first = failure(c.design(1));
+      const second = failure(c.design(2));
+      await vi.advanceTimersByTimeAsync(1000);
+      expect((await first).status).toBe(429);
+      const e = await second;
+      expect(e.message).toContain("no request was sent");
+      expect(api.calls).toHaveLength(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("keeps the pause after a rate-limit answer within bounds", async () => {
+    for (const [header, min, max] of [
+      ["0", 4000, 5000],
+      ["86400", 14 * 60_000, 15 * 60_000],
+    ] as const) {
+      const api = fakeApi([() => new Response("{}", { status: 429, headers: { "retry-after": header } })]);
+      const throttle = new Throttle({ minIntervalMs: 0 });
+      await failure(client(api, { throttle }).categories());
+      expect(throttle.pausedFor()).toBeGreaterThan(min);
+      expect(throttle.pausedFor()).toBeLessThanOrEqual(max);
+    }
   });
 
   it("uses Retry-After when MakerWorld sends one", async () => {
@@ -235,5 +287,77 @@ describe("MakerWorldClient", () => {
     anon.forget("/design-service/design/1");
     await anon.design(1);
     expect(api.calls).toHaveLength(3);
+  });
+});
+
+describe("MakerWorldClient error paths", () => {
+  const TOKEN = "tok-123456";
+  const netError = (code: string, message = "fetch failed") =>
+    Object.assign(new TypeError(message), { cause: Object.assign(new Error(code), { code }) });
+
+  it("repeats a write whose connection was never made, but not one that may have arrived", async () => {
+    let n = 0;
+    const refused = fakeApi([
+      () => {
+        if (n++ === 0) throw netError("ECONNREFUSED");
+        return json({ id: 1 });
+      },
+    ]);
+    await client(refused, { token: TOKEN }).postComment(1, "x");
+    expect(refused.calls).toHaveLength(2);
+
+    const reset = fakeApi([
+      () => {
+        throw netError("ECONNRESET", `socket hang up token=${TOKEN}`);
+      },
+    ]);
+    const e = await failure(client(reset, { token: TOKEN }).postComment(1, "x"));
+    expect(reset.calls).toHaveLength(1);
+    expect(e.message).toContain("Could not reach the MakerWorld API");
+    expect(e.message).not.toContain(TOKEN);
+  });
+
+  it("does not take a bot-protection page or a non-JSON page with status 200 for an answer", async () => {
+    const page = fakeApi([() => challenge(200)]);
+    const blocked = await failure(client(page).categories());
+    expect(blocked.status).toBe(403);
+    expect(blocked.message).toContain("bot-protection");
+    const html = fakeApi([
+      () => new Response("<h1>Maintenance</h1>", { headers: { "content-type": "text/html" } }),
+    ]);
+    const down = await failure(client(html).categories());
+    expect(down.status).toBe(502);
+    expect(down.message).toContain("not JSON");
+  });
+
+  it("passes a plain-text error on and reads an empty answer as nothing", async () => {
+    const plain = fakeApi([
+      () =>
+        new Response("Operation too frequent", { status: 400, headers: { "content-type": "text/plain" } }),
+    ]);
+    const e = await failure(client(plain, { token: TOKEN }).postComment(1, "x"));
+    expect(e.status).toBe(400);
+    expect(e.message).toContain("Operation too frequent");
+    const empty = fakeApi([() => new Response(null, { status: 204 })]);
+    await expect(client(empty, { token: TOKEN }).setFollow(1, true)).resolves.toBeUndefined();
+  });
+
+  it("gives up on a request that takes too long", async () => {
+    const slow = fakeApi([
+      (req) =>
+        new Promise<Response>(() => {
+          void req;
+        }),
+    ]);
+    // The fake API ignores the signal, so wrap its fetch in one that honours it like the real one.
+    const honouring: typeof fetch = (input, init) =>
+      new Promise((resolve, reject) => {
+        init?.signal?.addEventListener("abort", () => reject(init.signal?.reason), { once: true });
+        slow.fetch(input, init).then(resolve, reject);
+      });
+    const e = await failure(
+      client({ ...slow, fetch: honouring }, { timeoutMs: 20, retries: 0 }).categories(),
+    );
+    expect(e.message).toContain("did not answer within");
   });
 });

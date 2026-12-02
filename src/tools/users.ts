@@ -3,13 +3,12 @@ import * as z from "zod/v4";
 import { fold } from "../lib/text.js";
 import type { MakerWorldClient } from "../mw/client.js";
 import { collectionSummary, modelSummary, userDetail } from "../mw/mappers.js";
-import { collectionLine, modelList, userText } from "./format.js";
+import { collectionLine, modelLine, userText } from "./format.js";
 import {
   InputError,
   limitArg,
+  listResult,
   offsetArg,
-  paging,
-  pagingLine,
   READ,
   safe,
   type ToolEnv,
@@ -19,12 +18,14 @@ import {
 
 /**
  * A uid from a number, `@handle`, a bare handle or a profile URL. Handles are looked up with the
- * user search, because the API addresses users by uid only.
+ * user search, because the API addresses users by uid only. Reads also accept a user whose display
+ * name matches; `strict` (for changes such as following) accepts the exact handle only.
  */
 export async function resolveUid(
   c: MakerWorldClient,
   ref: number | string,
   signal?: AbortSignal,
+  opts: { strict?: boolean } = {},
 ): Promise<number> {
   if (typeof ref === "number") return ref;
   const s = ref.trim();
@@ -38,7 +39,7 @@ export async function resolveUid(
   const hits = res.hits ?? [];
   const hit =
     hits.find((u) => u.handle?.toLowerCase() === handle.toLowerCase()) ??
-    hits.find((u) => fold(u.name ?? "") === fold(handle));
+    (opts.strict ? undefined : hits.find((u) => fold(u.name ?? "") === fold(handle)));
   if (!hit?.uid) {
     const near = hits
       .slice(0, 5)
@@ -51,11 +52,11 @@ export async function resolveUid(
   return hit.uid;
 }
 
-/** `…/collections/715374-slug` or a plain id. */
+/** `…/collections/715374-slug`, `715374-slug` or a plain id. */
 function parseCollectionId(ref: number | string): number {
   if (typeof ref === "number") return ref;
   const s = ref.trim();
-  const m = /^\d+$/.test(s) ? s : s.match(/\/collections\/(\d+)/)?.[1];
+  const m = /^\d+$/.test(s) ? s : (s.match(/\/collections\/(\d+)/)?.[1] ?? s.match(/^(\d+)-[\w-]+$/)?.[1]);
   const id = m ? Number(m) : Number.NaN;
   if (!Number.isSafeInteger(id) || id <= 0)
     throw new InputError(`"${s.slice(0, 80)}" is not a collection id or collection URL.`);
@@ -96,13 +97,15 @@ export function registerUserTools(env: ToolEnv) {
       const limit = a.limit ?? 10;
       const offset = a.offset ?? 0;
       const res = await c.publishedDesigns(uid, { limit, offset }, ctx.mcpReq.signal);
-      const models = (res.hits ?? []).map(modelSummary);
-      return text(
-        [pagingLine(res.total, offset, models.length, "models"), modelList(models, offset)]
-          .filter(Boolean)
-          .join("\n\n"),
-        { structuredContent: { ...paging(res.total, offset, models.length), user: { uid }, models } },
-      );
+      const hits = res.hits ?? [];
+      return listResult({
+        page: { total: res.total, offset, limit, raw: hits.length },
+        noun: "models",
+        items: hits.map(modelSummary),
+        key: "models",
+        line: modelLine,
+        extra: { user: { uid } },
+      });
     }),
   );
 
@@ -131,30 +134,28 @@ export function registerUserTools(env: ToolEnv) {
       if (a.collection !== undefined) {
         const id = parseCollectionId(a.collection);
         const res = await c.collectionDesigns(id, { limit, offset }, signal);
-        const models = (res.hits ?? []).map(modelSummary);
-        return text(
-          [
-            `Collection ${id}: ${pagingLine(res.total, offset, models.length, "models")}`,
-            modelList(models, offset),
-          ]
-            .filter(Boolean)
-            .join("\n\n"),
-          { structuredContent: { ...paging(res.total, offset, models.length), collection_id: id, models } },
-        );
+        const hits = res.hits ?? [];
+        return listResult({
+          page: { total: res.total, offset, limit, raw: hits.length },
+          noun: "models",
+          items: hits.map(modelSummary),
+          key: "models",
+          line: modelLine,
+          prefix: `Collection ${id}: `,
+          extra: { collection_id: id },
+        });
       }
       if (a.user === undefined) throw new InputError("Pass collection (id or URL) or user.");
       const uid = await resolveUid(c, a.user, signal);
       const res = await c.userCollections(uid, { limit, offset }, signal);
-      const collections = (res.hits ?? []).map(collectionSummary);
-      return text(
-        [
-          pagingLine(res.total, offset, collections.length, "collections"),
-          collections.map((x, i) => collectionLine(x, offset + i + 1)).join("\n"),
-        ]
-          .filter(Boolean)
-          .join("\n\n"),
-        { structuredContent: { ...paging(res.total, offset, collections.length), collections } },
-      );
+      const hits = res.hits ?? [];
+      return listResult({
+        page: { total: res.total, offset, limit, raw: hits.length },
+        noun: "collections",
+        items: hits.map(collectionSummary),
+        key: "collections",
+        line: collectionLine,
+      });
     }),
   );
 }

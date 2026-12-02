@@ -139,6 +139,8 @@ export interface ConnectOptions {
   env?: Record<string, string>;
   /** Bambu Lab token of the fake account; undefined = anonymous. */
   token?: string;
+  /** Where the server believes the token came from (default: MAKERWORLD_TOKEN). */
+  tokenSource?: "env" | "file";
   /** Gap between requests to MakerWorld in ms (0 in tests against the fake API). */
   throttleMs?: number;
   /** Makes the client declare elicitation support and answer every dialog with it. */
@@ -148,7 +150,7 @@ export interface ConnectOptions {
 export async function connect(api: FakeApi | null, opts: ConnectOptions = {}) {
   const config = {
     ...loadConfig({ MW_CONFIG_DIR: "/nonexistent/makerworld-mcp-test", ...opts.env }),
-    token: opts.token,
+    token: opts.tokenSource === "file" ? undefined : opts.token,
   };
   // Per connection: no pacing between requests and no answers left over from another test.
   const throttle = new Throttle({ minIntervalMs: opts.throttleMs ?? 0 });

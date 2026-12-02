@@ -5,6 +5,8 @@ interface Inflight<V> {
   controller: AbortController;
   /** Callers still waiting that can give up; `Infinity` once one waits without a signal. */
   waiters: number;
+  /** Set when the cached data changed while the load ran: its answer may be old, so it is not stored. */
+  stale: boolean;
 }
 
 /**
@@ -59,9 +61,17 @@ export class TtlCache<V> {
     this.weight -= hit.weight;
   }
 
-  /** Drops every entry whose key starts with `prefix`. */
+  /**
+   * Drops every entry whose key starts with `prefix`. Loads still running for such keys may have
+   * read the old state: their answers go to their callers but are not stored.
+   */
   deletePrefix(prefix: string): void {
     for (const key of [...this.store.keys()]) if (key.startsWith(prefix)) this.delete(key);
+    for (const [key, entry] of [...this.inflight]) {
+      if (!key.startsWith(prefix)) continue;
+      entry.stale = true;
+      this.inflight.delete(key);
+    }
   }
 
   private evictOldest(): void {
@@ -81,16 +91,23 @@ export class TtlCache<V> {
     let entry = this.inflight.get(key);
     if (!entry) {
       const controller = new AbortController();
+      const created: Inflight<V> = {
+        promise: Promise.resolve() as Promise<never>,
+        controller,
+        waiters: 0,
+        stale: false,
+      };
       const promise = Promise.resolve()
         .then(() => load(controller.signal))
         .then((v) => {
-          if (!controller.signal.aborted) this.set(key, v);
+          if (!controller.signal.aborted && !created.stale) this.set(key, v);
           return v;
         })
         .finally(() => {
           if (this.inflight.get(key)?.promise === promise) this.inflight.delete(key);
         });
-      entry = { promise, controller, waiters: 0 };
+      created.promise = promise;
+      entry = created;
       this.inflight.set(key, entry);
     }
     const e = entry;
