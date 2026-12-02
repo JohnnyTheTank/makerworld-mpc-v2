@@ -1,8 +1,8 @@
 # Changelog — MakerWorld MCP V2
 
-## 0.1.0 — unreleased
+## 0.2.0 — 2026-12-02
 
-First version. Not published to npm or the MCP Registry yet. The server runs on the user's computer over stdio.
+First release, on GitHub only: the Claude Desktop extension (`makerworld-mcp.mcpb`) is attached to the release. Not on npm or in the MCP Registry yet, so `npx makerworld-mcp` does not work yet. Version 0.1.0 was never released. The server runs on the user's computer over stdio.
 
 ### Public tools (no account)
 

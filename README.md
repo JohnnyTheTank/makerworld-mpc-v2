@@ -27,7 +27,7 @@
 > Community project, not affiliated with Bambu Lab. MakerWorld has no public API: this server uses the API of the website and the Bambu Handy app, which can change or stop working without notice.
 
 > [!WARNING]
-> Pre-release: version 0.1.0 is not on npm yet. Until the first release, run the server from a checkout ([Development](docs/development.md)). Replies and ratings follow the website's own requests but have not been tried against a live account yet; see the [changelog](CHANGELOG.md).
+> Version 0.2.0 is on GitHub only and not on npm yet, so the `npx makerworld-mcp` commands below do not work yet. Until then, install the Claude Desktop extension from the [latest release](https://github.com/JohnnyTheTank/makerworld-mpc-v2/releases/latest) or run the server from a checkout ([Run locally](#run-locally)). Replies and ratings follow the website's own requests but have not been tried against a live account yet; see the [changelog](CHANGELOG.md).
 
 ## What you can do
 
