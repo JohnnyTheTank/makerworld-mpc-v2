@@ -106,10 +106,11 @@ A new environment variable in `server.json` needs a field in `USER_CONFIG`, or t
 
 ## Releasing
 
-Releases are on GitHub only so far: a release gets the `.mcpb` attached, and the `npm` and
-`registry` jobs of `release.yml` are skipped until the repository variable `PUBLISH_PACKAGES` is
-`true`. One-time setup before the first release to npm and the MCP Registry, done by the maintainer
-(not by a coding agent):
+Up to 0.2.0, releases were on GitHub only. 1.0.0 is the first release to npm and the MCP
+Registry. A release always gets the `.mcpb` attached; the `npm` and `registry` jobs of
+`release.yml` are skipped until the repository variable `PUBLISH_PACKAGES` is `true`. One-time
+setup for the first release to npm and the MCP Registry, done by the maintainer (not by a coding
+agent) right after creating its GitHub release:
 
 1. npmjs.com: npm lets you set up a Trusted Publisher only for a package that already exists, so
    `makerworld-mcp` needs one first version published from the maintainer's own npm account. This
@@ -127,8 +128,6 @@ Releases are on GitHub only so far: a release gets the `.mcpb` attached, and the
      already on npm, and the registry job registers it. Or wait for the next release.
 2. GitHub: the environment `release` exists; set the repository variable `PUBLISH_PACKAGES` to
    `true` (`gh variable set PUBLISH_PACKAGES --body true`).
-3. Remove the warning at the top of the README and the *Before the npm release* box in its
-   Quickstart.
 
 Each release:
 

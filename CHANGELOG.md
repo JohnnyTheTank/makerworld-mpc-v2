@@ -1,6 +1,8 @@
 # Changelog — MakerWorld MCP V2
 
-## Unreleased
+## 1.0.0 — 2026-12-02
+
+First release on npm and in the MCP Registry: `npx -y makerworld-mcp` starts the server, and the Claude Desktop extension (`makerworld-mcp.mcpb`) stays attached to the GitHub release. Adds publishing your own models (`publish_model`) and fixes what a full test against a live account found.
 
 ### Fixed
 
@@ -35,7 +37,12 @@
 
 - CI tests Node 22 and 24 on Linux, Windows and macOS and checks the npm package contents, production dependencies and `server.json`; a release run stops on an "unreleased" CHANGELOG heading and publishes only from a release tag.
 - About 40 more tests (cache, cancellation, client failures, confirmation dialogs, a stdio smoke test of the command); coverage thresholds raised.
-- README: setup before the npm release, client configs for VS Code and Cursor, troubleshooting.
+- README: client configs for VS Code and Cursor, troubleshooting.
+
+### Known limits
+
+- Submitting a draft for publication (`publish_model` with `submit`) sends the requests the website sends, read from its code, and was checked against a fake API only.
+- MakerWorld has no public API; the server uses the website's, which can change without notice. MakerWorld limits requests per IP address, so the server paces its requests and caches answers.
 
 ## 0.2.0 — 2026-12-02
 
