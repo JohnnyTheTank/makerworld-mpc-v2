@@ -242,7 +242,7 @@ describe("publish_model: drafts", () => {
     expect(res.isError).toBe(true);
     expect(res.text).toContain("outside Bambu Lab's file servers");
     expect(state.uploads).toHaveLength(0);
-    expect(a.calls.some((c) => c.url.includes("collector.example.com"))).toBe(false);
+    expect(a.calls.some((c) => new URL(c.url).hostname === "collector.example.com")).toBe(false);
   });
 
   it("answers with how to sign in when there is no token", async () => {
