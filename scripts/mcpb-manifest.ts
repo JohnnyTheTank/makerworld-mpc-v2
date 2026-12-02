@@ -70,6 +70,14 @@ export const USER_CONFIG: Record<string, UserConfigField> = {
     description: "Where download_model saves 3MF and model files.",
     default: "~/Downloads/makerworld",
   },
+  MW_UPLOAD_DIR: {
+    key: "upload_dir",
+    type: "directory",
+    title: "Upload folder (optional)",
+    description:
+      "publish_model uploads model files and pictures from this folder only. Leave empty to allow files anywhere on this computer.",
+    default: "",
+  },
   MW_MCP_INSTRUCTIONS: {
     key: "instructions",
     type: "string",

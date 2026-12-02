@@ -1,5 +1,5 @@
 /** publish_model against the fake API: uploads, drafts, the photo rule, submitting and deleting. */
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -230,6 +230,34 @@ describe("publish_model: drafts", () => {
     expect(a.calls).toHaveLength(0);
   });
 
+  it("uploads only from MW_UPLOAD_DIR when it is set, also through symbolic links", async () => {
+    const allowed = join(dir, "allowed");
+    mkdirSync(allowed);
+    const inside = join(allowed, "inside.stl");
+    writeFileSync(inside, "bytes");
+    const outside = file("secret.zip");
+    const link = join(allowed, "link.stl");
+    symlinkSync(outside, link);
+    const { state, route } = draftRoutes();
+    const a = api(route);
+    const s = await start(a, { env: { MW_UPLOAD_DIR: allowed } });
+    for (const args of [
+      { files: [outside] },
+      { files: [link] },
+      { files: [inside], photos: [file("passport.jpg")] },
+      { files: [join(allowed, "..", "secret.zip")] },
+    ]) {
+      const res = await s.call("publish_model", { action: "create_draft", ...args });
+      expect(res.isError, JSON.stringify(args)).toBe(true);
+      expect(res.text).toContain("MW_UPLOAD_DIR");
+    }
+    expect(a.calls).toHaveLength(0);
+
+    const ok = await s.call("publish_model", { action: "create_draft", files: [inside] });
+    expect(ok.isError, ok.text).toBeFalsy();
+    expect(state.uploads).toHaveLength(1);
+  });
+
   it("refuses upload addresses outside Bambu Lab's and S3's hosts", async () => {
     const { state, route } = draftRoutes();
     const evil: Route = ({ method, path }) =>
@@ -316,6 +344,10 @@ describe("publish_model: submit and delete", () => {
     expect(ask.isError).toBe(true);
     expect(ask.text).toContain("user_confirmed: true");
     expect(ask.text).toContain("real photos of your printed model");
+    // The user sees what becomes public, by name.
+    expect(ask.text).toContain("Model files: key-tag.3mf");
+    expect(ask.text).toContain("Photos: print-1.jpg, print-2.jpg, print-3.jpg");
+    expect(ask.text).toContain("Renders: none");
     expect(writes(a)).toEqual([]);
 
     const res = await s.call("publish_model", {

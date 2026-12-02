@@ -11,8 +11,9 @@ for public data work and the account tools answer with how to sign in.
 | `MAKERWORLD_TOKEN` | – | Bambu Lab account token for the account tools. Wins over the token file written by `makerworld-mcp login`. |
 | `MW_DOWNLOAD_DIR` | `~/Downloads/makerworld` | Folder below which `download_model` saves files (one subfolder per model). A leading `~` is resolved. |
 | `MW_MAX_DOWNLOAD_MB` | `1024` | Largest file `download_model` keeps. |
+| `MW_UPLOAD_DIR` | – (anywhere) | Folder from which `publish_model` may upload model files and pictures; several folders separated like `PATH` (`:`, on Windows `;`). A file outside them is refused, also when a symbolic link inside points out. A leading `~` is resolved. Unset: any file on this computer with an accepted extension. |
 | `MW_MCP_INSTRUCTIONS` | – | Text appended to the server instructions, e.g. your printer and materials. |
-| `MW_REQUIRE_ELICITATION` | `false` | `true`: comments, ratings and deletions run only after the client's confirmation dialog; `user_confirmed` is ignored. Clients without dialogs can then not perform them. |
+| `MW_REQUIRE_ELICITATION` | `false` | `true`: comments, ratings, deletions and submitting a model for publication run only after the client's confirmation dialog; `user_confirmed` is ignored. Clients without dialogs can then not perform them. |
 | `MW_MAX_REQUESTS_PER_MINUTE` | `30` | Most requests the process sends to MakerWorld per minute; `0` removes the budget. |
 | `MW_MIN_REQUEST_INTERVAL_MS` | `300` | Shortest gap between two requests to MakerWorld. |
 | `MW_REQUEST_TIMEOUT_MS` | `30000` | Timeout per request to MakerWorld. |

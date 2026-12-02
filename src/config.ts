@@ -1,7 +1,7 @@
 /** Runtime configuration from environment variables. */
 import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { delimiter, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 export const REPO_URL = "https://github.com/JohnnyTheTank/makerworld-mpc-v2";
@@ -13,6 +13,11 @@ export interface Config {
   instructions?: string;
   /** Where download_model writes files. */
   downloadDir: string;
+  /**
+   * Folders publish_model may upload files from (`MW_UPLOAD_DIR`, separated like PATH). Undefined:
+   * any absolute path on this computer.
+   */
+  uploadDirs?: string[];
   /** Largest file download_model keeps, in bytes (`MW_MAX_DOWNLOAD_MB`, default 1024 MB). */
   maxDownloadBytes: number;
   /** Where `makerworld-mcp login` keeps the token file. */
@@ -72,6 +77,19 @@ export function expandHome(path: string | undefined): string | undefined {
   return value;
 }
 
+/** An unset setting a host left unreplaced (`${user_config.…}`) counts as empty. */
+const unreplaced = (v: string | undefined) => v?.trim().replace(/^\$\{.*\}$/, "") || undefined;
+
+/** `MW_UPLOAD_DIR`: one or more folders, separated like PATH (`:`, on Windows `;`). */
+function uploadDirsEnv(raw: string | undefined): string[] | undefined {
+  const dirs = (unreplaced(raw) ?? "")
+    .split(delimiter)
+    .map((d) => expandHome(d))
+    .filter((d): d is string => !!d)
+    .map((d) => resolve(d));
+  return dirs.length ? dirs : undefined;
+}
+
 function packageRoot(): string {
   // Works from src/ (tsx) and dist/ (bundled).
   let dir = dirname(fileURLToPath(import.meta.url));
@@ -97,10 +115,11 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   const xdg = expandHome(env.XDG_CONFIG_HOME) ?? join(homedir(), ".config");
   return {
     // `${user_config.…}`: a host that left an unset setting unreplaced. That is no token.
-    token: env.MAKERWORLD_TOKEN?.trim().replace(/^\$\{.*\}$/, "") || undefined,
+    token: unreplaced(env.MAKERWORLD_TOKEN),
     baseUrl: apiUrlEnv(env.MW_API_URL),
     instructions: env.MW_MCP_INSTRUCTIONS || undefined,
     downloadDir: resolve(expandHome(env.MW_DOWNLOAD_DIR) ?? join(homedir(), "Downloads", "makerworld")),
+    uploadDirs: uploadDirsEnv(env.MW_UPLOAD_DIR),
     maxDownloadBytes: (intEnv("MW_MAX_DOWNLOAD_MB", env.MW_MAX_DOWNLOAD_MB, 1) ?? 1024) * 1024 * 1024,
     configDir: resolve(expandHome(env.MW_CONFIG_DIR) ?? join(xdg, "makerworld-mcp")),
     requireElicitation: env.MW_REQUIRE_ELICITATION === "true",

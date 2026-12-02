@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { join, resolve } from "node:path";
+import { delimiter, join, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { buildManifest } from "../../scripts/mcpb-manifest.js";
 import { expandHome, loadConfig } from "../../src/config.js";
@@ -55,6 +55,7 @@ describe("MCPB manifest", () => {
     expect(config.requireElicitation).toBe(false);
     expect(config.requestTimeoutMs).toBe(30000);
     expect(config.downloadDir).toBe(join(homedir(), "Downloads", "makerworld"));
+    expect(config.uploadDirs).toBeUndefined();
   });
 
   it("passes the user's settings through", () => {
@@ -64,12 +65,20 @@ describe("MCPB manifest", () => {
         instructions: "A1 mini, PLA",
         download_dir: "/tmp/models",
         require_confirmation_dialog: true,
+        upload_dir: "~/models",
       }),
     );
+    expect(config.uploadDirs).toEqual([join(homedir(), "models")]);
     expect(config.token).toBe("tok");
     expect(config.instructions).toBe("A1 mini, PLA");
     expect(config.downloadDir).toBe(resolve("/tmp/models"));
     expect(config.requireElicitation).toBe(true);
+  });
+
+  it("MW_UPLOAD_DIR takes several folders, separated like PATH", () => {
+    const dirs = loadConfig({ MW_UPLOAD_DIR: ["~/a", "/tmp/b", " "].join(delimiter) }).uploadDirs;
+    expect(dirs).toEqual([join(homedir(), "a"), resolve("/tmp/b")]);
+    expect(loadConfig({ MW_UPLOAD_DIR: "$".concat("{user_config.upload_dir}") }).uploadDirs).toBeUndefined();
   });
 
   it("a setting the host left unreplaced is no token", () => {
