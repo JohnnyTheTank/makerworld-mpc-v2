@@ -3,6 +3,7 @@ import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSy
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { storeToken } from "../../src/mw/auth.js";
 import { ACCOUNT_TOOLS, CONFIRMED_TOOLS } from "../../src/tools/groups.js";
 import { TOKEN } from "../fixtures/account.js";
 import {
@@ -98,6 +99,22 @@ describe("account tools", () => {
     expect(res.isError).toBe(true);
     expect(res.text).toMatch(/token|sign in|log in/i);
     expect(res.text).not.toContain("expired-token-value");
+  });
+
+  it("whoami says until when a stored sign-in is valid, never the token", async () => {
+    const configDir = mkdtempSync(join(tmpdir(), "mw-who-"));
+    try {
+      const now = Date.now();
+      storeToken(configDir, TOKEN, 86_400 * 30, now);
+      const until = new Date(now + 86_400 * 30 * 1000).toISOString().slice(0, 10);
+      const s = await start(api(), { tokenSource: "file", env: { MW_CONFIG_DIR: configDir } });
+      const res = await s.call("whoami");
+      expect(res.structured?.account.token_expires).toBe(until);
+      expect(res.text).toContain(`Sign-in valid until ${until}`);
+      expect(JSON.stringify(res)).not.toContain(TOKEN);
+    } finally {
+      rmSync(configDir, { recursive: true, force: true });
+    }
   });
 });
 
@@ -635,6 +652,9 @@ describe("public writing", () => {
     expect(changes(a)).toHaveLength(0);
     await s.call("delete_comment", { comment_id: 5, user_confirmed: true });
     expect(change(a)).toMatchObject({ method: "DELETE", path: "/comment-service/comment/5" });
+    const ask = await s.call("delete_comment", { rating_id: 9002 });
+    expect(ask.text).toContain('★★★★☆ for print profile "0.4 nozzle" of "Cable Clip"');
+    expect(ask.text).toContain("> Printed fine.");
     await s.call("delete_comment", { rating_id: 9002, user_confirmed: true });
     expect(change(a)).toMatchObject({ method: "DELETE", path: "/comment-service/rating/9002" });
   });

@@ -26,7 +26,7 @@ for public data work and the account tools answer with how to sign in.
 | `makerworld-mcp` | The server over stdio. |
 | `makerworld-mcp login` | Signs in with an e-mail code and stores the token (file mode 0600). |
 | `makerworld-mcp logout` | Deletes the stored token. |
-| `makerworld-mcp status` | Says where the token comes from, without showing it. |
+| `makerworld-mcp status` | Says where the token comes from, without showing it, and checks it with one request to MakerWorld (exit code 1 when MakerWorld refuses it). |
 
 ### Requests to MakerWorld
 

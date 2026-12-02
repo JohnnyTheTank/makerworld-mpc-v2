@@ -164,7 +164,7 @@ claude mcp add makerworld -- npx -y makerworld-mcp
 </details>
 <!-- END AUTOMATED TOOLS -->
 
-The server also offers the resource template `makerworld://models/{id}` and two prompts (`find_model`, `review_model`).
+The server also offers the resource templates `makerworld://models/{id}` and `makerworld://users/{uid}` and two prompts (`find_model`, `review_model`).
 
 ## Your account
 
@@ -174,7 +174,7 @@ Account tools (🔑 above) need a sign-in. Sign in once:
 npx -y makerworld-mcp login
 ```
 
-The command asks for the e-mail address of your Bambu Lab account, has Bambu Lab send a code to it and stores the token that the code buys in `~/.config/makerworld-mcp/token.json`, readable by you only. It never asks for your password. Restart your MCP client afterwards. `npx makerworld-mcp status` shows whether a token is stored, `npx makerworld-mcp logout` removes it.
+The command asks for the e-mail address of your Bambu Lab account, has Bambu Lab send a code to it and stores the token that the code buys in `~/.config/makerworld-mcp/token.json`, readable by you only. It never asks for your password. Restart your MCP client afterwards. `npx makerworld-mcp status` shows whether a token is stored and checks it with MakerWorld, `npx makerworld-mcp logout` removes it.
 
 Accounts with two-factor authentication, and networks from which Bambu Lab blocks scripted sign-ins, use the token of the browser session instead: sign in on makerworld.com, open the developer tools → Application → Cookies → `makerworld.com`, copy the value of the cookie named `token` and set it as `MAKERWORLD_TOKEN`.
 

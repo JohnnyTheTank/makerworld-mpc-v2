@@ -205,9 +205,14 @@ export function registerCommunityTools(env: ToolEnv) {
       if (!a.comment_id === !a.rating_id)
         throw new InputError("Pass exactly one of comment_id and rating_id.");
       const what = a.comment_id ? `comment ${a.comment_id}` : `rating ${a.rating_id}`;
+      // For a rating, show what the user is about to take back (comments have no lookup by id).
+      const rating = a.rating_id ? await findRating(c, { ratingId: a.rating_id }, signal) : undefined;
+      const shown = rating?.score
+        ? `\n\n${"★".repeat(rating.score)}${"☆".repeat(Math.max(0, 5 - rating.score))} for print profile ${rating.instance?.title ? `"${rating.instance.title}" ` : ""}of "${rating.design?.title ?? `model ${rating.designId ?? "?"}`}"${rating.content ? `\n${quote(rating.content)}` : ""}`
+        : "";
       const stop = confirm(
         ctx,
-        `Delete the account's ${what} on MakerWorld? This cannot be undone.`,
+        `Delete the account's ${what} on MakerWorld? This cannot be undone.${shown}`,
         `The ${a.comment_id ? "comment" : "rating"} was not deleted.`,
         a.user_confirmed,
       );

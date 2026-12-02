@@ -1,5 +1,6 @@
 /** The signed-in account: who it is, what it published, what it liked and saved. */
 import * as z from "zod/v4";
+import { readStoredToken } from "../mw/auth.js";
 import { LOGIN_HINT, MakerWorldApiError, type MakerWorldClient } from "../mw/client.js";
 import { day, modelSummary, oneLine, profileSummary, userDetail } from "../mw/mappers.js";
 import type { MyCollection, MyRating } from "../mw/types.js";
@@ -84,6 +85,10 @@ export function registerAccountTools(env: ToolEnv) {
         liked_models: me.myLikeCount,
         default_license: me.defaultLicense || undefined,
         unread_notifications: unread?.unreadTotal ?? unread?.total,
+        // Only the date: the token itself never leaves the server. MAKERWORLD_TOKEN has no known expiry.
+        token_expires: env.config.token
+          ? undefined
+          : readStoredToken(env.config.configDir)?.expiresAt?.slice(0, 10),
       };
       return text(
         [
@@ -96,6 +101,8 @@ export function registerAccountTools(env: ToolEnv) {
             account.default_license && `Default license for uploads: ${account.default_license}`,
             unread &&
               `Unread notifications: ${n(account.unread_notifications)} (comments ${n(unread.commentCount)}, models ${n(unread.designCount)}, system ${n(unread.systemCount)})`,
+            account.token_expires &&
+              `Sign-in valid until ${account.token_expires}; then run \`makerworld-mcp login\` again.`,
           ]),
         ].join("\n"),
         { structuredContent: { user, account } },

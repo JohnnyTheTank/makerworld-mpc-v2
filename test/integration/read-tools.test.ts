@@ -486,6 +486,10 @@ describe("server surface", () => {
     const res = await s.client.readResource({ uri: "makerworld://models/40146" });
     const first = res.contents[0] as { text: string };
     expect(JSON.parse(first.text).id).toBe(40146);
+    const user = await s.client.readResource({ uri: "makerworld://users/1001" });
+    expect(JSON.parse((user.contents[0] as { text: string }).text).handle).toBe("adamaker");
+    await expect(s.client.readResource({ uri: "makerworld://users/@adamaker" })).rejects.toThrow();
+    await expect(s.client.readResource({ uri: "makerworld://models/not-a-model" })).rejects.toThrow();
     const { prompts } = await s.client.listPrompts();
     expect(prompts.map((p) => p.name).sort()).toEqual(["find_model", "review_model"]);
     const prompt = await s.client.getPrompt({

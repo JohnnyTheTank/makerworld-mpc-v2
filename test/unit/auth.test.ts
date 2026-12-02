@@ -143,17 +143,28 @@ describe("login, logout and status commands", () => {
     expect(readStoredToken(dir)).toBeUndefined();
   });
 
-  it("status and logout report the token source without showing it", () => {
-    const none = io([]);
-    status(config(), none);
+  it("status and logout report the token source without showing it", async () => {
+    const profiles = fakeApi([
+      ({ path, headers }) =>
+        path === "/design-user-service/my/profile"
+          ? headers.get("authorization") === "Bearer stored-token"
+            ? json(myProfile)
+            : json({ error: "token expired" }, 401)
+          : undefined,
+    ]);
+    const none = io([], profiles.fetch);
+    expect(await status(config(), none)).toBe(0);
     expect(none.lines.join("\n")).toContain("makerworld-mcp login");
+    expect(profiles.calls).toHaveLength(0);
     storeToken(dir, "stored-token", 86_400 * 90, Date.now());
-    const stored = io([]);
-    status(config(), stored);
+    const stored = io([], profiles.fetch);
+    expect(await status(config(), stored)).toBe(0);
     expect(stored.lines.join("\n")).toMatch(/token from .*token\.json, valid until \d{4}-\d\d-\d\d/);
-    const env = io([]);
-    status(config({ MAKERWORLD_TOKEN: "env-token" }), env);
+    expect(stored.lines.join("\n")).toContain("signed in as @testprinter");
+    const env = io([], profiles.fetch);
+    expect(await status(config({ MAKERWORLD_TOKEN: "env-token" }), env)).toBe(1);
     expect(env.lines.join("\n")).toContain("MAKERWORLD_TOKEN");
+    expect(env.lines.join("\n")).toContain("refuses the token");
     const out = io([]);
     expect(logout(config({ MAKERWORLD_TOKEN: "env-token" }), out)).toBe(0);
     expect(out.lines.join("\n")).toContain("Removed the stored token");
