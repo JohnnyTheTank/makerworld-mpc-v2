@@ -1,6 +1,8 @@
 # Changelog — MakerWorld MCP V2
 
-## Unreleased
+## 1.1.0 — 2026-12-02
+
+Tools now reject arguments they do not know instead of ignoring them. The requests of the changing tools are pinned by tests, what is known about MakerWorld's API is collected in `docs/makerworld/`, and the README shows the new install options.
 
 ### Unknown arguments are reported
 
