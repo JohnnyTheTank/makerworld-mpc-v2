@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { buildManifest } from "../../scripts/mcpb-manifest.js";
 import { expandHome, loadConfig } from "../../src/config.js";
@@ -68,7 +68,7 @@ describe("MCPB manifest", () => {
     );
     expect(config.token).toBe("tok");
     expect(config.instructions).toBe("A1 mini, PLA");
-    expect(config.downloadDir).toBe("/tmp/models");
+    expect(config.downloadDir).toBe(resolve("/tmp/models"));
     expect(config.requireElicitation).toBe(true);
   });
 

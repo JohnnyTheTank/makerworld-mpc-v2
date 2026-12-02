@@ -291,7 +291,7 @@ describe("MakerWorldClient", () => {
 });
 
 describe("MakerWorldClient error paths", () => {
-  const TOKEN = "tok-secret-123456";
+  const TOKEN = "tok-123456";
   const netError = (code: string, message = "fetch failed") =>
     Object.assign(new TypeError(message), { cause: Object.assign(new Error(code), { code }) });
 
