@@ -3,13 +3,12 @@ import * as z from "zod/v4";
 import { fold } from "../lib/text.js";
 import type { MakerWorldClient } from "../mw/client.js";
 import { collectionSummary, modelSummary, userDetail } from "../mw/mappers.js";
-import { collectionLine, modelList, userText } from "./format.js";
+import { collectionLine, modelLine, userText } from "./format.js";
 import {
   InputError,
   limitArg,
+  listResult,
   offsetArg,
-  paging,
-  pagingLine,
   READ,
   safe,
   type ToolEnv,
@@ -96,13 +95,15 @@ export function registerUserTools(env: ToolEnv) {
       const limit = a.limit ?? 10;
       const offset = a.offset ?? 0;
       const res = await c.publishedDesigns(uid, { limit, offset }, ctx.mcpReq.signal);
-      const models = (res.hits ?? []).map(modelSummary);
-      return text(
-        [pagingLine(res.total, offset, models.length, "models"), modelList(models, offset)]
-          .filter(Boolean)
-          .join("\n\n"),
-        { structuredContent: { ...paging(res.total, offset, models.length), user: { uid }, models } },
-      );
+      const hits = res.hits ?? [];
+      return listResult({
+        page: { total: res.total, offset, limit, raw: hits.length },
+        noun: "models",
+        items: hits.map(modelSummary),
+        key: "models",
+        line: modelLine,
+        extra: { user: { uid } },
+      });
     }),
   );
 
@@ -131,30 +132,28 @@ export function registerUserTools(env: ToolEnv) {
       if (a.collection !== undefined) {
         const id = parseCollectionId(a.collection);
         const res = await c.collectionDesigns(id, { limit, offset }, signal);
-        const models = (res.hits ?? []).map(modelSummary);
-        return text(
-          [
-            `Collection ${id}: ${pagingLine(res.total, offset, models.length, "models")}`,
-            modelList(models, offset),
-          ]
-            .filter(Boolean)
-            .join("\n\n"),
-          { structuredContent: { ...paging(res.total, offset, models.length), collection_id: id, models } },
-        );
+        const hits = res.hits ?? [];
+        return listResult({
+          page: { total: res.total, offset, limit, raw: hits.length },
+          noun: "models",
+          items: hits.map(modelSummary),
+          key: "models",
+          line: modelLine,
+          prefix: `Collection ${id}: `,
+          extra: { collection_id: id },
+        });
       }
       if (a.user === undefined) throw new InputError("Pass collection (id or URL) or user.");
       const uid = await resolveUid(c, a.user, signal);
       const res = await c.userCollections(uid, { limit, offset }, signal);
-      const collections = (res.hits ?? []).map(collectionSummary);
-      return text(
-        [
-          pagingLine(res.total, offset, collections.length, "collections"),
-          collections.map((x, i) => collectionLine(x, offset + i + 1)).join("\n"),
-        ]
-          .filter(Boolean)
-          .join("\n\n"),
-        { structuredContent: { ...paging(res.total, offset, collections.length), collections } },
-      );
+      const hits = res.hits ?? [];
+      return listResult({
+        page: { total: res.total, offset, limit, raw: hits.length },
+        noun: "collections",
+        items: hits.map(collectionSummary),
+        key: "collections",
+        line: collectionLine,
+      });
     }),
   );
 }

@@ -1,11 +1,13 @@
 /**
- * The account's own library: likes, collections, followed creators. Local servers only.
+ * The account's own library: likes, collections, followed creators.
  *
  * These changes are easy to undo (each tool has its opposite), so they run without a confirmation;
  * deleting a collection is the exception.
  */
 import * as z from "zod/v4";
+import type { MakerWorldClient } from "../mw/client.js";
 import { collectionUrl, modelUrl } from "../mw/mappers.js";
+import type { MyCollection } from "../mw/types.js";
 import { requireAccount } from "./account.js";
 import { resolveUid } from "./users.js";
 import {
@@ -26,6 +28,26 @@ import {
 } from "./util.js";
 
 const collectionId = z.number().int().positive();
+
+/** The account's collections, the default one first and marked as such. */
+async function ownCollections(c: MakerWorldClient, signal?: AbortSignal): Promise<MyCollection[]> {
+  const mine = await c.myCollections({ limit: 100 }, signal);
+  const hits = (mine.hits ?? []).filter((x) => x.id !== mine.default?.id);
+  return [...(mine.default ? [{ ...mine.default, isDefault: true }] : []), ...hits];
+}
+
+function findCollection(all: MyCollection[], id: number): MyCollection & { id: number } {
+  const hit = all.find((x) => x.id === id);
+  if (hit?.id) return hit as MyCollection & { id: number };
+  throw new InputError(
+    `The account has no collection ${id}. Own collections: ${
+      all
+        .map((x) => `${x.id} "${x.title ?? ""}"`)
+        .slice(0, 30)
+        .join(", ") || "none"
+    }.`,
+  );
+}
 
 /** Seen live: a profile or model read right after the change still shows the old state. */
 const LAG = "MakerWorld takes a few seconds to show the change in the model's or user's data.";
@@ -73,21 +95,11 @@ export function registerLibraryTools(env: ToolEnv) {
       const c = requireAccount(env.client());
       const signal = ctx.mcpReq.signal;
       const id = parseModelId(a.model);
-      const mine = await c.myCollections({ limit: 100 }, signal);
-      const all = [...(mine.default ? [mine.default] : []), ...(mine.hits ?? [])];
-      const target = a.collection_id
-        ? all.find((x) => x.id === a.collection_id)
-        : (mine.default ?? all.find((x) => x.isDefault));
+      const all = await ownCollections(c, signal);
+      const target = a.collection_id ? findCollection(all, a.collection_id) : all.find((x) => x.isDefault);
       if (!target?.id)
         throw new InputError(
-          a.collection_id
-            ? `The account has no collection ${a.collection_id}. Own collections: ${
-                all
-                  .map((x) => `${x.id} "${x.title ?? ""}"`)
-                  .slice(0, 30)
-                  .join(", ") || "none"
-              }.`
-            : "The account has no default collection. Create one with manage_collection and pass its collection_id.",
+          "The account has no default collection. Create one with manage_collection and pass its collection_id.",
         );
       // MakerWorld takes the complete list of the model's collections, so read it first.
       const current = ((await c.designCollections(id, signal)).favoritesIds ?? []).map(Number);
@@ -173,11 +185,8 @@ export function registerLibraryTools(env: ToolEnv) {
           },
         });
       }
-      const mine = await c.myCollections({ limit: 100 }, signal);
-      const target = (mine.hits ?? []).find((x) => x.id === a.collection_id);
-      const label = target
-        ? `"${target.title ?? ""}" with ${target.designCnt ?? 0} models`
-        : `${a.collection_id}`;
+      const target = findCollection(await ownCollections(c, signal), a.collection_id);
+      const label = `"${target.title ?? ""}" with ${target.designCnt ?? 0} models`;
       const cancelled = `Collection ${a.collection_id} was not deleted.`;
       const conf = confirmAction(
         server,

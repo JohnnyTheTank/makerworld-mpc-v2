@@ -373,7 +373,7 @@ export function modelDetail(
   const images = (d.designExtension?.design_pictures ?? []).map((p) => p.url).filter((u): u is string => !!u);
   return {
     ...modelSummary(d),
-    description: htmlToText(d.summary, opts.maxChars ?? 4000) || undefined,
+    description: opts.maxChars === 0 ? undefined : htmlToText(d.summary, opts.maxChars ?? 4000) || undefined,
     categories: d.categories?.map((c) => c.name).filter((n): n is string => !!n),
     updated: day(d.updateTime),
     remix_allowed: d.allowReCreation,

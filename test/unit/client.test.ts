@@ -88,6 +88,28 @@ describe("Throttle", () => {
     }
   });
 
+  it("gives the slot back when a waiting request is cancelled", async () => {
+    vi.useFakeTimers();
+    try {
+      const t = new Throttle({ minIntervalMs: 0, maxPerMinute: 1, maxWaitMs: 120_000 });
+      await t.turn();
+      const stop = new AbortController();
+      const waiting = t.turn(stop.signal);
+      stop.abort(new DOMException("cancelled", "AbortError"));
+      await expect(waiting).rejects.toMatchObject({ name: "AbortError" });
+      // Without the give-back, the next request would wait two minutes instead of one.
+      let done = false;
+      const next = t.turn().then(() => {
+        done = true;
+      });
+      await vi.advanceTimersByTimeAsync(60_000);
+      await next;
+      expect(done).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("remembers a pause until it is over", () => {
     let now = 1000;
     const t = new Throttle({ minIntervalMs: 0, now: () => now });
@@ -157,6 +179,36 @@ describe("MakerWorldClient", () => {
     // Cached answers cost nothing.
     await c.design(1);
     expect(api.calls).toHaveLength(2);
+  });
+
+  it("does not send a waiting request once another one was rate-limited", async () => {
+    vi.useFakeTimers();
+    try {
+      const api = fakeApi([() => challenge(429), () => json({ id: 2 })]);
+      const c = client(api, { throttle: new Throttle({ minIntervalMs: 1000 }) });
+      const first = failure(c.design(1));
+      const second = failure(c.design(2));
+      await vi.advanceTimersByTimeAsync(1000);
+      expect((await first).status).toBe(429);
+      const e = await second;
+      expect(e.message).toContain("no request was sent");
+      expect(api.calls).toHaveLength(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("keeps the pause after a rate-limit answer within bounds", async () => {
+    for (const [header, min, max] of [
+      ["0", 4000, 5000],
+      ["86400", 14 * 60_000, 15 * 60_000],
+    ] as const) {
+      const api = fakeApi([() => new Response("{}", { status: 429, headers: { "retry-after": header } })]);
+      const throttle = new Throttle({ minIntervalMs: 0 });
+      await failure(client(api, { throttle }).categories());
+      expect(throttle.pausedFor()).toBeGreaterThan(min);
+      expect(throttle.pausedFor()).toBeLessThanOrEqual(max);
+    }
   });
 
   it("uses Retry-After when MakerWorld sends one", async () => {

@@ -53,6 +53,9 @@ export const DEFAULT_MIN_INTERVAL_MS = 300;
 export const DEFAULT_MAX_PER_MINUTE = 30;
 /** After an HTTP 429 no request goes out for this long. */
 export const RATE_LIMIT_PAUSE_MS = 60_000;
+/** Bounds for the pause after HTTP 429: `Retry-After: 0` must not lift it, a day must not stop the server. */
+const MIN_RATE_LIMIT_PAUSE_MS = 5_000;
+const MAX_RATE_LIMIT_PAUSE_MS = 15 * 60_000;
 
 export class MakerWorldApiError extends Error {
   readonly status: number;
@@ -145,7 +148,20 @@ export class Throttle {
     if (at - now > this.maxWaitMs) throw new ThrottleBusyError(at - now, this.maxPerMinute);
     this.next = at + this.minIntervalMs;
     if (this.maxPerMinute > 0) this.starts.push(at);
-    if (at > now) await sleep(at - now, signal);
+    if (at <= now) return;
+    try {
+      await sleep(at - now, signal);
+    } catch (err) {
+      this.release(at);
+      throw err;
+    }
+  }
+
+  /** Gives back the slot of a request that was cancelled while it waited. */
+  private release(at: number): void {
+    const i = this.starts.lastIndexOf(at);
+    if (i >= 0) this.starts.splice(i, 1);
+    if (this.next === at + this.minIntervalMs) this.next = at;
   }
 }
 
@@ -376,6 +392,9 @@ export class MakerWorldClient {
         if (err instanceof ThrottleBusyError) throw this.budgetUsedUp(path, err);
         throw err;
       }
+      // Another request may have been rate-limited while this one waited for its turn.
+      const pausedNow = this.throttle.pausedFor();
+      if (pausedNow > 0) throw this.rateLimited(path, pausedNow);
       const limit = withTimeout(opts.signal, timeoutMs);
       let res: Response;
       try {
@@ -424,7 +443,8 @@ export class MakerWorldClient {
         }
         if (res.status === 429) {
           // Not repeated: a burst limit for the whole IP only gets longer with more requests.
-          this.throttle.pause(parseRetryAfter(res.headers.get("retry-after")) ?? RATE_LIMIT_PAUSE_MS);
+          const wanted = parseRetryAfter(res.headers.get("retry-after")) ?? RATE_LIMIT_PAUSE_MS;
+          this.throttle.pause(Math.min(MAX_RATE_LIMIT_PAUSE_MS, Math.max(MIN_RATE_LIMIT_PAUSE_MS, wanted)));
         }
         const hint = hintFor(res.status, this.authenticated, challenge);
         throw new MakerWorldApiError(

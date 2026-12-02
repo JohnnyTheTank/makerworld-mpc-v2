@@ -11,7 +11,7 @@ import { basename, join, resolve, sep } from "node:path";
 import { Readable, Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import * as z from "zod/v4";
-import { didYouMean } from "../lib/text.js";
+import { suggest } from "../lib/text.js";
 import { type FetchLike, MakerWorldApiError } from "../mw/client.js";
 import { fileSize, modelUrl } from "../mw/mappers.js";
 import type { ModelFile } from "../mw/types.js";
@@ -166,7 +166,12 @@ export function registerDownloadTools(env: ToolEnv) {
           .optional()
           .describe("Replace an existing file of the same name (default: keep both)."),
       }),
-      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true },
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: false,
+        openWorldHint: true,
+      },
     },
     safe(async (a, ctx) => {
       const c = requireAccount(env.client());
@@ -186,7 +191,7 @@ export function registerDownloadTools(env: ToolEnv) {
           files.find((f) => basename(f.name).toLowerCase() === wanted);
         if (!file)
           throw new InputError(
-            `"${title}" has no model file named "${a.file}".${didYouMean(
+            `"${title}" has no model file named "${a.file}".${suggest(
               a.file,
               files.map((f) => f.name),
             )} Files: ${

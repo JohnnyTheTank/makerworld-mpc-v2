@@ -1,16 +1,18 @@
 import { describe, expect, it } from "vitest";
 import { loadConfig } from "../../src/config.js";
-import { didYouMean } from "../../src/lib/text.js";
+import { didYouMean, suggest } from "../../src/lib/text.js";
 import { MakerWorldApiError } from "../../src/mw/client.js";
 import { ACCOUNT_TOOLS, TOOL_GROUPS, toolKind, toolSummary } from "../../src/tools/groups.js";
 import {
   bullet,
   InputError,
+  listResult,
   paging,
   pagingLine,
   parseModelId,
   parseProfileIdFromUrl,
   toolError,
+  UNTRUSTED,
 } from "../../src/tools/util.js";
 
 describe("model references", () => {
@@ -36,11 +38,47 @@ describe("model references", () => {
 });
 
 describe("paging and text helpers", () => {
+  const page = (total: number | undefined, offset: number, raw: number, limit = 10) => ({
+    total,
+    offset,
+    limit,
+    raw,
+  });
+
   it("computes the next offset", () => {
-    expect(paging(100, 0, 10)).toEqual({ total: 100, next_offset: 10 });
-    expect(paging(10, 0, 10).next_offset).toBeNull();
-    expect(pagingLine(3254, 0, 2, "models")).toBe("Models 1–2 of 3,254. More: offset 2.");
-    expect(pagingLine(0, 0, 0, "models")).toMatch(/No models/);
+    expect(paging(page(100, 0, 10))).toEqual({ total: 100, next_offset: 10 });
+    expect(paging(page(10, 0, 10)).next_offset).toBeNull();
+    expect(pagingLine(page(3254, 0, 2), 2, "models")).toBe("Models 1–2 of 3,254. More: offset 2.");
+    expect(pagingLine(page(0, 0, 0), 0, "models")).toMatch(/No models/);
+  });
+
+  it("advances past hits that were dropped, so the next page repeats nothing", () => {
+    // 20 hits came back, 2 were unusable: the next page still starts at 20.
+    expect(paging(page(100, 0, 20, 20)).next_offset).toBe(20);
+    expect(pagingLine(page(100, 0, 20, 20), 18, "posts")).toBe("Posts 1–20 of 100. More: offset 20.");
+    expect(pagingLine(page(100, 0, 20, 20), 0, "posts")).toBe(
+      "No usable posts on this page. More: offset 20.",
+    );
+  });
+
+  it("offers a next page without a total when the page was full", () => {
+    expect(paging(page(undefined, 0, 10)).next_offset).toBe(10);
+    expect(paging(page(undefined, 10, 4)).next_offset).toBeNull();
+  });
+
+  it("marks list text as user content and numbers items from the offset", () => {
+    const r = listResult({
+      page: page(30, 10, 2),
+      noun: "models",
+      items: ["a", "b"],
+      key: "models",
+      line: (x, i) => `${i}. ${x}`,
+      extra: { kind: "liked" },
+    });
+    const t = (r.content[0] as { text: string }).text;
+    expect(t).toContain(UNTRUSTED);
+    expect(t).toContain("11. a\n12. b");
+    expect(r.structuredContent).toEqual({ total: 30, next_offset: 12, kind: "liked", models: ["a", "b"] });
   });
 
   it("skips empty bullet lines", () => {
@@ -49,6 +87,8 @@ describe("paging and text helpers", () => {
 
   it("suggests close names", () => {
     expect(didYouMean("Trendng", ["Trending", "Toys & Games"])).toContain("Trending");
+    expect(suggest("Trendng", ["Trending", "Toys & Games"])).toBe(' Did you mean "Trending"?');
+    expect(suggest("zzzz", ["Trending"])).toBe("");
   });
 });
 

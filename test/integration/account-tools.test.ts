@@ -235,7 +235,8 @@ describe("download_model", () => {
     const s = await start(api());
     const res = await s.call("download_model", { model: 40146, file: "hul.stl" });
     expect(res.isError).toBe(true);
-    expect(res.text).toContain("parts/hull.stl");
+    expect(res.text).toMatch(/named "hul\.stl"\. Did you mean "[^"]*hull\.stl"/);
+    expect(res.text).toContain("Files: ");
     expect(files()).toEqual([]);
   });
 
@@ -402,6 +403,16 @@ describe("library tools", () => {
     });
     expect(ok.isError).toBeFalsy();
     expect(change(a)).toMatchObject({ method: "DELETE", path: "/design-service/my/favorites/501" });
+    const before = changes(a).length;
+    const unknown = await s.call("manage_collection", {
+      action: "delete",
+      collection_id: 999,
+      user_confirmed: true,
+    });
+    expect(unknown.text).toContain("no collection 999");
+    expect(changes(a)).toHaveLength(before);
+    const def = await s.call("manage_collection", { action: "delete", collection_id: 500 });
+    expect(def.text).toContain('"Default" with 12 models');
   });
 
   it("follow_user resolves a handle", async () => {
@@ -528,6 +539,29 @@ describe("public writing", () => {
         ratingExtension: { lowScoreDetails: [] },
       },
     });
+  });
+
+  it("rate_print_profile keeps the text and print result of a changed rating unless given", async () => {
+    const a = api();
+    const s = await start(a);
+    const ask = await s.call("rate_print_profile", { rating_id: 9002, stars: 2 });
+    expect(ask.text).toContain("> Printed fine.");
+    await s.call("rate_print_profile", { rating_id: 9002, stars: 2, user_confirmed: true });
+    expect(change(a)).toMatchObject({
+      method: "PUT",
+      path: "/comment-service/rating/9002",
+      body: { score: 2, content: "Printed fine.", successPrinted: true },
+    });
+    await s.call("rate_print_profile", {
+      rating_id: 9002,
+      stars: 3,
+      text: "",
+      printed: false,
+      user_confirmed: true,
+    });
+    expect(change(a)).toMatchObject({ body: { score: 3, content: "", successPrinted: false } });
+    const clash = await s.call("rate_print_profile", { rating_id: 9002, profile_id: 1, stars: 3 });
+    expect(clash.text).toContain("belongs to print profile 7001");
   });
 
   it("rate_print_profile says so when a rating is changed, and when none is offered", async () => {

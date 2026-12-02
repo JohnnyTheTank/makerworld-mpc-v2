@@ -1,6 +1,6 @@
 /** Finding things: model search, homepage sections, categories, people, collections, contests, posts. */
 import * as z from "zod/v4";
-import { didYouMean, fold } from "../lib/text.js";
+import { fold, suggest } from "../lib/text.js";
 import type { MakerWorldClient } from "../mw/client.js";
 import {
   collectionSummary,
@@ -11,15 +11,22 @@ import {
   userSummary,
 } from "../mw/mappers.js";
 import type { CategoryNode, FilterNode, NavItem } from "../mw/types.js";
-import { collectionLine, contestLine, modelList, postLine, UNTRUSTED, userLine } from "./format.js";
+import {
+  collectionLine,
+  contestLine,
+  modelLine,
+  modelList,
+  postLine,
+  UNTRUSTED,
+  userLine,
+} from "./format.js";
 import {
   bullet,
   InputError,
   limitArg,
+  listResult,
   n,
   offsetArg,
-  paging,
-  pagingLine,
   READ,
   safe,
   type ToolEnv,
@@ -88,13 +95,13 @@ async function resolveCategory(
   if (hit) return hit;
   const near =
     typeof ref === "string"
-      ? didYouMean(
+      ? suggest(
           ref,
           all.map((x) => x.name),
         )
-      : [];
+      : "";
   throw new InputError(
-    `Unknown category ${JSON.stringify(ref)}.${near.length ? ` Did you mean ${near.map((s) => `"${s}"`).join(", ")}?` : ""} list_categories shows all categories.`,
+    `Unknown category ${JSON.stringify(ref)}.${near} list_categories shows all categories.`,
   );
 }
 
@@ -115,9 +122,8 @@ async function resolvePrinter(c: MakerWorldClient, ref: string, signal: AbortSig
   if (hit?.value) return hit.value;
   const names = options.map((o) => o.displayName ?? "").filter(Boolean);
   if (!names.length) return ref.trim();
-  const near = didYouMean(ref, names);
   throw new InputError(
-    `Unknown printer "${ref.slice(0, 60)}".${near.length ? ` Did you mean ${near.map((s) => `"${s}"`).join(", ")}?` : ""} Known printers: ${names.join(", ")}.`,
+    `Unknown printer "${ref.slice(0, 60)}".${suggest(ref, names)} Known printers: ${names.join(", ")}.`,
   );
 }
 
@@ -209,19 +215,18 @@ export function registerDiscoveryTools(env: ToolEnv) {
         },
         signal,
       );
-      const models = (res.hits ?? []).map(modelSummary);
+      const hits = res.hits ?? [];
       const scope = [query && `"${query}"`, category && `category ${category.name}`]
         .filter(Boolean)
         .join(" in ");
-      return text(
-        [
-          `${pagingLine(res.total, offset, models.length, "models")}${scope ? ` Search: ${scope}, sorted by ${sort}.` : ""}`,
-          modelList(models, offset),
-        ]
-          .filter(Boolean)
-          .join("\n\n"),
-        { structuredContent: { ...paging(res.total, offset, models.length), models } },
-      );
+      return listResult({
+        page: { total: res.total, offset, limit, raw: hits.length },
+        noun: "models",
+        items: hits.map(modelSummary),
+        key: "models",
+        line: modelLine,
+        suffix: scope ? ` Search: ${scope}, sorted by ${sort}.` : "",
+      });
     }),
   );
 
@@ -261,24 +266,23 @@ export function registerDiscoveryTools(env: ToolEnv) {
       const wanted = fold(a.section);
       const nav = navs.find((x) => fold(x.name!) === wanted || fold(x.key!) === wanted);
       if (!nav) {
-        const near = didYouMean(
-          a.section,
-          sections.map((s) => s.name),
-        );
+        const names = sections.map((s) => s.name);
         throw new InputError(
-          `Unknown section "${a.section.slice(0, 60)}".${near.length ? ` Did you mean ${near.map((s) => `"${s}"`).join(", ")}?` : ""} Sections: ${sections.map((s) => s.name).join(", ")}.`,
+          `Unknown section "${a.section.slice(0, 60)}".${suggest(a.section, names)} Sections: ${names.join(", ")}.`,
         );
       }
       const limit = a.limit ?? 10;
       const offset = a.offset ?? 0;
       const res = await c.navModels(nav.key!, { limit, offset }, signal);
-      const models = (res.hits ?? []).map(modelSummary);
-      return text(
-        [`${nav.name}: ${pagingLine(res.total, offset, models.length, "models")}`, modelList(models, offset)]
-          .filter(Boolean)
-          .join("\n\n"),
-        { structuredContent: { ...paging(res.total, offset, models.length), models } },
-      );
+      const hits = res.hits ?? [];
+      return listResult({
+        page: { total: res.total, offset, limit, raw: hits.length },
+        noun: "models",
+        items: hits.map(modelSummary),
+        key: "models",
+        line: modelLine,
+        prefix: `${nav.name}: `,
+      });
     }),
   );
 
@@ -329,16 +333,14 @@ export function registerDiscoveryTools(env: ToolEnv) {
       const limit = a.limit ?? 10;
       const offset = a.offset ?? 0;
       const res = await env.client().searchUsers(a.query.trim(), { limit, offset }, ctx.mcpReq.signal);
-      const users = (res.hits ?? []).map(userSummary);
-      return text(
-        [
-          pagingLine(res.total, offset, users.length, "users"),
-          users.map((u, i) => userLine(u, offset + i + 1)).join("\n"),
-        ]
-          .filter(Boolean)
-          .join("\n\n"),
-        { structuredContent: { ...paging(res.total, offset, users.length), users } },
-      );
+      const hits = res.hits ?? [];
+      return listResult({
+        page: { total: res.total, offset, limit, raw: hits.length },
+        noun: "users",
+        items: hits.map(userSummary),
+        key: "users",
+        line: userLine,
+      });
     }),
   );
 
@@ -365,16 +367,14 @@ export function registerDiscoveryTools(env: ToolEnv) {
       const res = await env
         .client()
         .searchCollections(a.query.trim(), { limit, offset, orderBy }, ctx.mcpReq.signal);
-      const collections = (res.hits ?? []).map(collectionSummary);
-      return text(
-        [
-          pagingLine(res.total, offset, collections.length, "collections"),
-          collections.map((x, i) => collectionLine(x, offset + i + 1)).join("\n"),
-        ]
-          .filter(Boolean)
-          .join("\n\n"),
-        { structuredContent: { ...paging(res.total, offset, collections.length), collections } },
-      );
+      const hits = res.hits ?? [];
+      return listResult({
+        page: { total: res.total, offset, limit, raw: hits.length },
+        noun: "collections",
+        items: hits.map(collectionSummary),
+        key: "collections",
+        line: collectionLine,
+      });
     }),
   );
 
@@ -391,16 +391,14 @@ export function registerDiscoveryTools(env: ToolEnv) {
       const limit = a.limit ?? 5;
       const offset = a.offset ?? 0;
       const res = await env.client().contests({ limit, offset }, ctx.mcpReq.signal);
-      const contests = (res.hits ?? []).map(contestSummary);
-      return text(
-        [
-          pagingLine(res.total, offset, contests.length, "contests"),
-          contests.map((x, i) => contestLine(x, offset + i + 1)).join("\n"),
-        ]
-          .filter(Boolean)
-          .join("\n\n"),
-        { structuredContent: { ...paging(res.total, offset, contests.length), contests } },
-      );
+      const hits = res.hits ?? [];
+      return listResult({
+        page: { total: res.total, offset, limit, raw: hits.length },
+        noun: "contests",
+        items: hits.map(contestSummary),
+        key: "contests",
+        line: contestLine,
+      });
     }),
   );
 
@@ -460,19 +458,18 @@ export function registerDiscoveryTools(env: ToolEnv) {
       const limit = a.limit ?? 10;
       const offset = a.offset ?? 0;
       const res = await env.client().searchPosts(a.query.trim(), { limit, offset }, ctx.mcpReq.signal);
-      const posts = (res.hits ?? [])
+      const hits = res.hits ?? [];
+      const posts = hits
         .map((h) => h.post?.post)
         .filter((p): p is NonNullable<typeof p> => !!p?.id)
         .map((p) => postSummary(p));
-      return text(
-        [
-          `${pagingLine(res.total, offset, posts.length, "posts")} ${UNTRUSTED}`,
-          posts.map((p, i) => postLine(p, offset + i + 1)).join("\n"),
-        ]
-          .filter(Boolean)
-          .join("\n\n"),
-        { structuredContent: { ...paging(res.total, offset, posts.length), posts } },
-      );
+      return listResult({
+        page: { total: res.total, offset, limit, raw: hits.length },
+        noun: "posts",
+        items: posts,
+        key: "posts",
+        line: postLine,
+      });
     }),
   );
 }

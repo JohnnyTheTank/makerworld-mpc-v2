@@ -4,14 +4,13 @@ import * as z from "zod/v4";
 import { withTimeout } from "../lib/abort.js";
 import type { MakerWorldClient } from "../mw/client.js";
 import { commentSummary, modelDetail, modelSummary, profileDetail, thumbnail } from "../mw/mappers.js";
-import { commentLine, modelList, modelText, profileText, UNTRUSTED } from "./format.js";
+import { commentLine, modelLine, modelText, profileText } from "./format.js";
 import {
   InputError,
   limitArg,
+  listResult,
   modelRef,
   offsetArg,
-  paging,
-  pagingLine,
   parseModelId,
   parseProfileIdFromUrl,
   READ,
@@ -83,7 +82,7 @@ export function registerModelTools(env: ToolEnv) {
           .min(0)
           .max(20_000)
           .optional()
-          .describe("Longest description to return (default 4000)."),
+          .describe("Longest description to return (default 4000; 0 leaves it out)."),
         include_image: z
           .boolean()
           .optional()
@@ -129,8 +128,9 @@ export function registerModelTools(env: ToolEnv) {
       const raw = await env.client().design(id, ctx.mcpReq.signal);
       const instances = raw.instances ?? [];
       if (!instances.length) throw new InputError(`Model ${id} has no print profiles.`);
-      const wanted = a.profile_id ?? parseProfileIdFromUrl(a.model) ?? raw.defaultInstanceId;
-      const instance = instances.find((i) => i.id === wanted) ?? (a.profile_id ? undefined : instances[0]);
+      const asked = a.profile_id ?? parseProfileIdFromUrl(a.model);
+      const wanted = asked ?? raw.defaultInstanceId;
+      const instance = instances.find((i) => i.id === wanted) ?? (asked ? undefined : instances[0]);
       if (!instance)
         throw new InputError(
           `Model ${id} has no print profile ${wanted}. Its profiles: ${instances
@@ -165,14 +165,14 @@ export function registerModelTools(env: ToolEnv) {
         a.relation === "remixes"
           ? await c.remixes(id, { limit, offset }, ctx.mcpReq.signal)
           : await c.relatedModels(id, { limit, offset }, ctx.mcpReq.signal);
-      const models = (res.hits ?? []).map(modelSummary);
-      const what = a.relation === "remixes" ? "remixes" : "similar models";
-      return text(
-        [pagingLine(res.total, offset, models.length, what), modelList(models, offset)]
-          .filter(Boolean)
-          .join("\n\n"),
-        { structuredContent: { ...paging(res.total, offset, models.length), models } },
-      );
+      const hits = res.hits ?? [];
+      return listResult({
+        page: { total: res.total, offset, limit, raw: hits.length },
+        noun: a.relation === "remixes" ? "remixes" : "similar models",
+        items: hits.map(modelSummary),
+        key: "models",
+        line: modelLine,
+      });
     }),
   );
 
@@ -202,18 +202,15 @@ export function registerModelTools(env: ToolEnv) {
           { limit, offset, type: COMMENT_KIND[a.kind ?? "all"], sort: COMMENT_SORT[a.sort ?? "top"] },
           ctx.mcpReq.signal,
         );
-      const comments = (res.hits ?? [])
-        .map((h) => commentSummary(h))
-        .filter((x): x is NonNullable<typeof x> => !!x);
-      return text(
-        [
-          `${pagingLine(res.total, offset, comments.length, "comments")} ${UNTRUSTED}`,
-          comments.map((x, i) => commentLine(x, offset + i + 1)).join("\n"),
-        ]
-          .filter(Boolean)
-          .join("\n\n"),
-        { structuredContent: { ...paging(res.total, offset, comments.length), model_id: id, comments } },
-      );
+      const hits = res.hits ?? [];
+      return listResult({
+        page: { total: res.total, offset, limit, raw: hits.length },
+        noun: "comments",
+        items: hits.map((h) => commentSummary(h)).filter((x): x is NonNullable<typeof x> => !!x),
+        key: "comments",
+        line: commentLine,
+        extra: { model_id: id },
+      });
     }),
   );
 }

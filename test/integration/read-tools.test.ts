@@ -193,6 +193,8 @@ describe("get_model", () => {
     const res = await s.call("get_model", { model: "40146", profiles: 1, description_chars: 10 });
     expect(res.structured?.model.profiles).toHaveLength(1);
     expect(res.structured?.model.description).toBe("A small bo…");
+    const none = await s.call("get_model", { model: "40146", description_chars: 0 });
+    expect(none.structured?.model.description).toBeUndefined();
   });
 
   it("adds the cover image on request, from the MakerWorld CDN only", async () => {
@@ -263,6 +265,12 @@ describe("get_print_profile", () => {
     const res = await s.call("get_print_profile", { model: 40146, profile_id: 1 });
     expect(res.isError).toBe(true);
     expect(res.text).toContain("40704, 109644, 555");
+    // A profile named in the URL is a wish too, not a hint to fall back from.
+    const byUrl = await s.call("get_print_profile", {
+      model: "https://makerworld.com/en/models/40146#profileId-2",
+    });
+    expect(byUrl.isError).toBe(true);
+    expect(byUrl.text).toContain("no print profile 2");
   });
 });
 
