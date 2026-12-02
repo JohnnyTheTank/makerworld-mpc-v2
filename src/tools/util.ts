@@ -12,13 +12,9 @@ import * as z from "zod/v4";
 import type { Config } from "../config.js";
 import { MakerWorldApiError, type MakerWorldClient } from "../mw/client.js";
 
-/** `local`: one user's own machine (stdio). `public`: a shared HTTP server without accounts. */
-export type ServerMode = "local" | "public";
-
 export interface ToolEnv {
   server: McpServer;
   config: Config;
-  mode: ServerMode;
   /** The client for the current caller (anonymous when no token is configured). */
   client: () => MakerWorldClient;
 }

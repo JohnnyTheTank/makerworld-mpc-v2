@@ -2,9 +2,9 @@
 
 ## 0.1.0 — unreleased
 
-First version. Not published to npm, the MCP Registry or a hosted server yet.
+First version. Not published to npm or the MCP Registry yet. The server runs on the user's computer over stdio.
 
-### Public tools (local and hosted, no account)
+### Public tools (no account)
 
 - Find models: `search_models` with MakerWorld's own filters (printer, print time, filament weight, license, category, time range, sort order), `browse_models` for homepage sections such as Trending, `list_categories`.
 - Inspect a model: `get_model` (description, license, files, images, print profiles), `get_print_profile` (plates, filaments, slicer settings, rating distribution), `list_related_models` (similar models and remixes), `list_comments` (comments and ratings with reported print issues).
@@ -12,7 +12,7 @@ First version. Not published to npm, the MCP Registry or a hosted server yet.
 - Contests and community: `list_contests`, `get_contest`, `search_posts`.
 - Resource template `makerworld://models/{id}`; prompts `find_model` and `review_model`.
 
-### Account tools (local server only)
+### Account tools
 
 - `makerworld-mcp login` signs in with the e-mail code of the Bambu Lab account and stores the token for the user only; `logout` and `status` manage it. `MAKERWORLD_TOKEN` takes a token from the browser session instead.
 - Reading: `whoami`, `list_my_models` (published, drafts, print profiles), `list_my_library` (likes, collections, history, following feed, ratings).
@@ -26,8 +26,4 @@ First version. Not published to npm, the MCP Registry or a hosted server yet.
 - The e-mail code sign-in follows the community documentation of the Bambu Lab account API and was not run against a live account. The token of the browser session works in any case.
 - Publishing models (drafts, file and image upload) is not part of this version.
 - MakerWorld limits requests per IP address. The server paces its requests (at most 30 per minute by default) and caches answers.
-
-### HTTP server
-
-- `makerworld-mcp --http`: the public tools over streamable HTTP, without sign-in and without tokens. Landing page, privacy page, server card, `/healthz`, Host and Origin checks, per-client rate limit, one request budget toward MakerWorld for all users.
-- Dockerfile and `fly.toml` for a single-machine deployment.
+- Local only on purpose: no HTTP transport and no hosted server. All users of a shared server would share that request limit, and it could not offer the account tools.

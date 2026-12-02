@@ -1,4 +1,4 @@
-/** How the tools are grouped and summarised for people (README tool list, landing page). */
+/** How the tools are grouped and summarised for people (README tool list, MCPB manifest). */
 
 export interface ToolGroup {
   /** Plain title, e.g. "Find models". */
@@ -6,7 +6,7 @@ export interface ToolGroup {
   /** Emoji used in the README. */
   emoji: string;
   tools: string[];
-  /** Tools of this group need a Bambu Lab account and exist only on a local server. */
+  /** Tools of this group need a Bambu Lab account. */
   account?: boolean;
 }
 

@@ -29,27 +29,6 @@ jobs:
       - name: README tools section is up to date
         run: npx tsx scripts/gen-readme-tools.ts && git diff --exit-code README.md
 
-  # A broken Dockerfile shows up here, not in the release deploy. The image must start, pass the
-  # smoke test and exit cleanly on SIGTERM (graceful shutdown).
-  docker:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Build the image
-        run: docker build -t makerworld-mcp:ci .
-      - name: Run and smoke-test the image
-        run: |
-          docker run -d --name mcp -p 3000:3000 \
-            -e PUBLIC_URL=http://localhost:3000 makerworld-mcp:ci
-          # The smoke test asks the server only for its own pages and tool list, not for MakerWorld.
-          scripts/smoke-test.sh http://localhost:3000 "$(node -p 'require("./package.json").version')"
-      - name: Stops cleanly on SIGTERM
-        run: |
-          docker stop --time 30 mcp
-          docker logs mcp
-          code=$(docker inspect --format '{{.State.ExitCode}}' mcp)
-          [ "$code" = "0" ] || { echo "::error::container exited with $code after SIGTERM"; exit 1; }
-
   secrets:
     runs-on: ubuntu-latest
     steps:

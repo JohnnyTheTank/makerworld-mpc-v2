@@ -1,4 +1,4 @@
-# Keeps the SHA-pinned GitHub Actions, the digest-pinned Docker base images and npm dependencies current (security updates included).
+# Keeps the SHA-pinned GitHub Actions and npm dependencies current (security updates included).
 version: 2
 updates:
   - package-ecosystem: github-actions
@@ -15,10 +15,3 @@ updates:
     groups:
       minor-and-patch:
         update-types: [minor, patch]
-  - package-ecosystem: docker
-    directory: /
-    schedule:
-      interval: weekly
-    groups:
-      base-images:
-        patterns: ["*"]

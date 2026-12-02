@@ -4,7 +4,6 @@ import { createMcpHandler } from "@modelcontextprotocol/server";
 import { loadConfig } from "../src/config.js";
 import { ResponseCache, Throttle } from "../src/mw/client.js";
 import { createServer } from "../src/server.js";
-import type { ServerMode } from "../src/tools/util.js";
 import * as account from "./fixtures/account.js";
 import * as data from "./fixtures/data.js";
 
@@ -140,7 +139,6 @@ export interface ConnectOptions {
   env?: Record<string, string>;
   /** Bambu Lab token of the fake account; undefined = anonymous. */
   token?: string;
-  mode?: ServerMode;
   /** Gap between requests to MakerWorld in ms (0 in tests against the fake API). */
   throttleMs?: number;
   /** Makes the client declare elicitation support and answer every dialog with it. */
@@ -156,10 +154,7 @@ export async function connect(api: FakeApi | null, opts: ConnectOptions = {}) {
   const throttle = new Throttle({ minIntervalMs: opts.throttleMs ?? 0 });
   const cache = new ResponseCache();
   const handler = createMcpHandler((ctx) =>
-    createServer(
-      { config, mode: opts.mode ?? "local", tokenFor: () => opts.token, fetch: api?.fetch, throttle, cache },
-      ctx,
-    ),
+    createServer({ config, tokenFor: () => opts.token, fetch: api?.fetch, throttle, cache }, ctx),
   );
   const transport = new StreamableHTTPClientTransport(new URL("http://test.local/mcp"), {
     fetch: (url, init) => handler.fetch(new Request(url, init)),

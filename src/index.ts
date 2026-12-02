@@ -1,9 +1,8 @@
 /**
- * makerworld-mcp — entry point.
+ * makerworld-mcp — entry point. The server runs on the user's computer over stdio only.
  *
- *   makerworld-mcp            stdio (local; optional Bambu Lab token for account features)
- *   makerworld-mcp --http     Streamable HTTP, public and read-only (no accounts)
- *   makerworld-mcp login      sign in with an e-mail code and store the token for the stdio server
+ *   makerworld-mcp            stdio (optional Bambu Lab token for account features)
+ *   makerworld-mcp login     sign in with an e-mail code and store the token for the stdio server
  *   makerworld-mcp logout     delete the stored token
  *   makerworld-mcp status     say whether a token is configured
  */
@@ -25,7 +24,6 @@ Usage:
                             collections, comments and ratings. Or set MAKERWORLD_TOKEN.
   makerworld-mcp logout     Delete the stored token
   makerworld-mcp status     Say whether an account is configured
-  makerworld-mcp --http     Run the public read-only HTTP server (PORT, HOST, PUBLIC_URL)
 
 See ${REPO_URL}`);
     return;
@@ -45,11 +43,6 @@ See ${REPO_URL}`);
     process.exitCode = 1;
     return;
   }
-  if (args.includes("--http")) {
-    const { startHttpServer } = await import("./http/app.js");
-    await startHttpServer(config);
-    return;
-  }
   // One pace for the whole process: MakerWorld limits requests per IP address.
   const throttle = new Throttle({
     minIntervalMs: config.minRequestIntervalMs,
@@ -57,7 +50,7 @@ See ${REPO_URL}`);
   });
   const handle = serveStdio((ctx) =>
     // Read per connection, so a `makerworld-mcp login` is picked up by the next one.
-    createServer({ config, mode: "local", tokenFor: () => resolveToken(config), throttle }, ctx),
+    createServer({ config, tokenFor: () => resolveToken(config), throttle }, ctx),
   );
   const shutdown = () => void handle.close().then(() => process.exit(0));
   process.on("SIGINT", shutdown);

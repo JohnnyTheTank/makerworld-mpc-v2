@@ -25,8 +25,6 @@ In scope:
   profiles.
 - `download_model`: writing outside the download folder, fetching from hosts other than Bambu
   Lab's file servers, exposing signed download links.
-- The HTTP server: `/mcp`, the landing pages, rate limits, Host and Origin validation, and any way
-  to make it use an account.
 
 Out of scope:
 
@@ -38,12 +36,12 @@ Out of scope:
 
 > [!IMPORTANT]
 > The Bambu Lab token opens more than MakerWorld: the same token works for the account's printers
-> and cloud files. This server never returns it in tool results, errors or logs, sends it to Bambu
-> Lab's API only, and never accepts one in HTTP mode.
+> and cloud files. This server never returns it in tool results, errors or logs and sends it to
+> Bambu Lab's API only.
 
-- **Accounts are local only.** The HTTP server registers no account tools, ignores
-  `MAKERWORLD_TOKEN` and never forwards a caller's `Authorization` header. A shared server that
-  held such tokens would be a single point from which every user's printers could be reached.
+- **Local only.** The server runs on the user's computer over stdio. It opens no port and accepts
+  no network connections, and there is no hosted version: a shared server that held such tokens
+  would be a single point from which every user's printers could be reached.
 - **The token at rest.** `makerworld-mcp login` writes `token.json` with mode 0600 into a folder
   with mode 0700. The Claude Desktop extension keeps the token in the system keychain. The sign-in
   asks for an e-mail code and never for the password.
@@ -61,9 +59,6 @@ Out of scope:
   when it is `https` on a Bambu Lab host, without following redirects, up to `MW_MAX_DOWNLOAD_MB`,
   and is not shown to the model. Existing files are kept unless `overwrite` is set. Downloaded 3MF
   files are data from strangers: the server does not open or run them.
-- **HTTP hardening.** Host and Origin validation (DNS rebinding), HSTS on https, a strict
-  Content-Security-Policy on the HTML pages, request body limit, per-client rate limit (IPv6 per
-  /64) and one request budget toward MakerWorld for all callers.
 - **What this server cannot protect.** MakerWorld's API is undocumented. A change on Bambu Lab's
   side can break tools, and requests are subject to Bambu Lab's terms and rate limits.
 

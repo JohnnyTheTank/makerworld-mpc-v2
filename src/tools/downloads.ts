@@ -1,6 +1,5 @@
 /**
- * Downloads to the user's disk. Local servers only: a hosted server has no account and no disk of
- * the user's.
+ * Downloads to the user's disk.
  *
  * MakerWorld answers a download call with a signed URL on its CDN. The file is fetched from there
  * (Bambu Lab hosts only, https only, no redirects), limited in size and written below the download

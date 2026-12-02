@@ -51,16 +51,15 @@ const change = (a: FakeApi) => {
   return { method: c.method, path: c.path, body: c.body ? JSON.parse(c.body) : undefined };
 };
 
-describe("account tools and modes", () => {
-  it("exist on a local server and not on a public one", async () => {
-    const local = await start(api());
-    const names = (await local.client.listTools()).tools.map((t) => t.name);
-    for (const t of ACCOUNT_TOOLS) expect(names).toContain(t);
-    await local.close();
-    const hosted = await start(api(), { mode: "public" });
-    const publicNames = (await hosted.client.listTools()).tools.map((t) => t.name);
-    for (const t of ACCOUNT_TOOLS) expect(publicNames).not.toContain(t);
-    expect(publicNames).toContain("search_models");
+describe("account tools", () => {
+  it("are listed with and without a token", async () => {
+    for (const token of ["tok-123456", undefined]) {
+      const s = await start(api(), { token });
+      const names = (await s.client.listTools()).tools.map((t) => t.name);
+      for (const t of ACCOUNT_TOOLS) expect(names).toContain(t);
+      expect(names).toContain("search_models");
+      await s.close();
+    }
   });
 
   it("answer with how to sign in when there is no token, without calling MakerWorld", async () => {

@@ -53,11 +53,12 @@ Signed-off-by: Your Name <you@example.com>
 - TypeScript in strict mode (`tsconfig.json`), ES modules, Node.js 22+, Zod 4 (`import * as z from "zod/v4"`).
 - Formatting and lint rules come from [Biome](https://biomejs.dev/) ([`biome.json`](biome.json));
   `npm run lint` enforces them in CI, and `npx biome check --write .` fixes most findings.
-- Project rules for tools, schemas, the API client and the hosted pages are collected in
+- Project rules for tools, schemas and the API client are collected in
   [CLAUDE.md](CLAUDE.md) (written for coding agents, binding for everyone): for example, every tool
   description starts with "MakerWorld:", every tool has all four annotations and returns errors
   with a fix hint, every request to MakerWorld goes through the one client and its pacing, and
   public actions wait for the user's confirmation.
-- Never log or return a Bambu Lab token, and never accept one in HTTP mode.
+- Never log or return a Bambu Lab token, and never send it to a host other than Bambu Lab's API.
+- The server is local only (stdio). An HTTP transport or a hosted instance is out of scope.
 - Documentation is part of the change: update the README, `docs/` and the CHANGELOG where behavior
   changes, and regenerate the README tool list (`npx tsx scripts/gen-readme-tools.ts`).

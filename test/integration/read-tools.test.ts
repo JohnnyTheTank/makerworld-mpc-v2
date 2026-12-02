@@ -410,14 +410,6 @@ describe("errors, tokens and the rate limit", () => {
     expect(api2.calls[0]!.auth).toBe("Bearer tok-123456");
   });
 
-  it("never sends the token on a public server", async () => {
-    const api = fakeApi(publicRoutes);
-    const s = await start(api, { token: "tok-123456", mode: "public" });
-    await s.call("list_categories");
-    expect(api.calls[0]!.auth).toBeNull();
-    expect(s.client.getInstructions()).toContain("public and read-only");
-  });
-
   it("explains a missing model", async () => {
     const s = await start(fakeApi(publicRoutes));
     const res = await s.call("get_model", { model: 5 });
