@@ -7,7 +7,6 @@ MCP server for makerworld.com on `@modelcontextprotocol/server` v2, Zod 4, Node 
 ```bash
 npm install
 npm run dev          # stdio server from source
-npm run dev:http     # HTTP server from source on http://127.0.0.1:3000
 npm test             # unit and in-process integration tests against a fake MakerWorld API
 npm run e2e          # eight slow, read-only checks against the real API
 npm run lint && npm run typecheck && npm run build
@@ -26,17 +25,19 @@ costs; `test/unit/tool-budget.test.ts` caps it.
 
 | Path | What lives there |
 |---|---|
-| `src/index.ts` | Entry: stdio, `--http`, `login`, `logout`, `status`. |
-| `src/server.ts` | `createServer`: one server per connection or request; registers tool groups by mode; server instructions, resources, prompts. |
+| `src/index.ts` | Entry: stdio server, `login`, `logout`, `status`. |
+| `src/server.ts` | `createServer`: one server per connection; registers all tool groups; server instructions, resources, prompts. |
 | `src/mw/client.ts` | The only place that talks to MakerWorld: pacing (`Throttle`), cache, retries, errors with hints. |
 | `src/mw/auth.ts`, `src/cli.ts` | Token file, e-mail code sign-in, terminal commands. |
 | `src/mw/mappers.ts`, `src/mw/types.ts` | Raw answers → small summaries (HTML to text, URLs, licenses). |
-| `src/tools/*.ts` | Tools by topic. `util.ts` has `safe()`, confirmations and shared inputs; `output.ts` the output schemas; `groups.ts` the grouping used by the README and the landing page. |
-| `src/http/*.ts` | The public HTTP server: app, rate limit, client IP, landing pages, graceful shutdown. |
+| `src/tools/*.ts` | Tools by topic. `util.ts` has `safe()`, confirmations and shared inputs; `output.ts` the output schemas; `groups.ts` the grouping used by the README. |
 | `test/helpers.ts` | `fakeApi()` and `connect()`: an in-process MCP client against the real server factory. |
 
-Modes: `local` (stdio; account tools are registered and answer with a sign-in hint when there is no
-token) and `public` (HTTP; account tools are not registered, the client never gets a token).
+The server is local only: it runs over stdio on the user's computer, and there is no HTTP transport
+and no hosted instance. MakerWorld limits requests per IP address, so all users of a shared server
+would live on one budget of about 30 requests per minute, and a shared server must not hold Bambu
+Lab tokens. Account tools are always registered and answer with a sign-in hint when there is no
+token.
 
 ### The MakerWorld API
 
@@ -68,22 +69,6 @@ Not built yet: publishing models. The website's calls are `POST /design-user-ser
 (presigned upload URLs), `POST /design-service/my/draft`, `PUT /my/draft/{id}`,
 `POST /my/draft/{id}/submit`; the draft body has to be recorded from a real draft first.
 
-## Hosting
-
-A remote server shares one IP address among all users, and MakerWorld limits requests per address
-(see [configuration](configuration.md#requests-to-makerworld)). Two things decide whether hosting
-works at all:
-
-1. **Does MakerWorld answer from the platform's network?** The API sits behind Cloudflare, which
-   may challenge datacenter addresses. The *Hosting probe* workflow
-   (`.github/workflows/hosting-probe.yml`, started by hand) sends four requests from a GitHub runner
-   and reports the status codes. A runner is not the hosting platform: repeat the check from there,
-   e.g. `fly machine run --rm curlimages/curl -- -sS -o /dev/null -w '%{http_code}\n' 'https://api.bambulab.com/v1/design-service/design/category'`.
-2. **Is 30 requests per minute for everyone enough?** One model lookup with comments is three
-   requests. The cache helps with popular models, not with searches.
-
-Until both are answered, the HTTP mode is for self-hosting in your own network.
-
 ## Claude Desktop extension (MCPB)
 
 `npm run build && npm run build:mcpb` writes `build/makerworld-mcp.mcpb`: the npm package as
@@ -98,8 +83,7 @@ Nothing has been published yet. One-time setup before the first release:
 1. npmjs.com: create the package `makerworld-mcp` (first publish by hand with `npm publish --dry-run`
    to check, then set up **Trusted Publisher** → GitHub Actions, repository
    `JohnnyTheTank/makerworld-mpc-v2`, workflow `release.yml`, environment `release`).
-2. GitHub: create the environments `release` (and `production` with `FLY_API_TOKEN` if the server
-   is hosted).
+2. GitHub: create the environment `release`.
 3. Remove the pre-release warning at the top of the README and set the date in `CHANGELOG.md`.
 
 Each release:
@@ -109,8 +93,7 @@ Each release:
 2. Check without publishing: `npm pack --dry-run`, `npm run build:mcpb`, and the *Release* workflow
    with `dry_run` (its default when started by hand).
 3. `gh release create vX.Y.Z` → `release.yml` publishes to npm (with provenance), attaches the
-   `.mcpb` and registers the version in the MCP Registry. `deploy.yml` runs only when started by
-   hand.
+   `.mcpb` and registers the version in the MCP Registry.
 
 ## Contributing
 

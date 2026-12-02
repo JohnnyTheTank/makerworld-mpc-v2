@@ -7,11 +7,11 @@ import { fileURLToPath } from "node:url";
 export const REPO_URL = "https://github.com/JohnnyTheTank/makerworld-mpc-v2";
 
 export interface Config {
-  /** Bambu Lab account token (local use only). Never set on a public HTTP server. */
+  /** Bambu Lab account token from `MAKERWORLD_TOKEN`. It stays on the user's computer. */
   token?: string;
   baseUrl?: string;
   instructions?: string;
-  /** Where download_model writes files (stdio only). */
+  /** Where download_model writes files. */
   downloadDir: string;
   /** Largest file download_model keeps, in bytes (`MW_MAX_DOWNLOAD_MB`, default 1024 MB). */
   maxDownloadBytes: number;
@@ -20,8 +20,6 @@ export interface Config {
   /** Disallow the `user_confirmed` fallback: consequential actions need a client confirmation dialog. */
   requireElicitation: boolean;
   version: string;
-  /** Static files of the hosted HTML pages. */
-  publicDir: string;
   /** Timeout per MakerWorld API request in ms (`MW_REQUEST_TIMEOUT_MS`, default 30,000). */
   requestTimeoutMs?: number;
   /** Shortest gap between two requests to MakerWorld in ms (`MW_MIN_REQUEST_INTERVAL_MS`, default 300). */
@@ -86,7 +84,6 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     configDir: resolve(expandHome(env.MW_CONFIG_DIR) ?? join(xdg, "makerworld-mcp")),
     requireElicitation: env.MW_REQUIRE_ELICITATION === "true",
     version,
-    publicDir: resolve(root, "public"),
     requestTimeoutMs: intEnv("MW_REQUEST_TIMEOUT_MS", env.MW_REQUEST_TIMEOUT_MS, 1),
     minRequestIntervalMs: intEnv("MW_MIN_REQUEST_INTERVAL_MS", env.MW_MIN_REQUEST_INTERVAL_MS, 0),
     maxRequestsPerMinute: intEnv("MW_MAX_REQUESTS_PER_MINUTE", env.MW_MAX_REQUESTS_PER_MINUTE, 0),

@@ -236,7 +236,7 @@ function isChallenge(contentType: string, body: string): boolean {
 }
 
 export const LOGIN_HINT =
-  "This needs a Bambu Lab account. Run `makerworld-mcp login` in a terminal (or set MAKERWORLD_TOKEN) and restart the server. A hosted server has no account features; run the server locally for them.";
+  "This needs a Bambu Lab account. Run `makerworld-mcp login` in a terminal (or set MAKERWORLD_TOKEN) and restart the server.";
 
 function hintFor(status: number, authenticated: boolean, challenge: boolean): string {
   if (challenge)

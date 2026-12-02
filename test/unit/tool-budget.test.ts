@@ -19,10 +19,4 @@ describe("tool list budget", () => {
     expect(budget.instructions).toBeLessThanOrEqual(MAX_INSTRUCTIONS);
     expect(budget.tools.filter((t) => t.total > MAX_TOOL).map((t) => t.name)).toEqual([]);
   });
-
-  it("is smaller on a public server", async () => {
-    const local = await measureTools();
-    const hosted = await measureTools({ mode: "public" });
-    expect(hosted.tools.length).toBeLessThanOrEqual(local.tools.length);
-  });
 });
