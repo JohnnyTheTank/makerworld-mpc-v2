@@ -39,18 +39,31 @@ function decodeEntities(s: string): string {
   });
 }
 
+/** Applies a replacement until the text stops changing, so removing one tag cannot join the halves of another. */
+function replaceUntilStable(s: string, pattern: RegExp, replacement: string): string {
+  let prev: string;
+  do {
+    prev = s;
+    s = s.replace(pattern, replacement);
+  } while (s !== prev);
+  return s;
+}
+
+const BLOCKS = /<(script|style|iframe|svg)\b[\s\S]*?<\/\1\s*>/gi;
+const TAG = /<[^>]*>/g;
+
 /**
  * Model descriptions come as HTML written by the creator. This keeps the text, list bullets and
- * link targets and drops everything else (scripts, styles, images, embeds).
+ * link targets and drops everything else (scripts, styles, images, embeds). The result is plain
+ * text for the model and is never rendered as HTML.
  */
 export function htmlToText(html: string | undefined | null, maxChars = 0): string {
   if (!html) return "";
-  let s = html
-    .replace(/<(script|style|iframe|svg)\b[\s\S]*?<\/\1>/gi, "")
+  let s = replaceUntilStable(html, BLOCKS, "")
     .replace(
       /<a\b[^>]*?href\s*=\s*["']([^"']*)["'][^>]*>([\s\S]*?)<\/a>/gi,
       (_m, href: string, label: string) => {
-        const text = label.replace(/<[^>]+>/g, "").trim();
+        const text = replaceUntilStable(label, TAG, "").trim();
         if (!/^https?:\/\//i.test(href)) return text;
         return !text || text === href ? href : `${text} (${href})`;
       },
@@ -59,8 +72,8 @@ export function htmlToText(html: string | undefined | null, maxChars = 0): strin
     .replace(/<h[1-6]\b[^>]*>/gi, "\n\n## ")
     .replace(/<br\s*\/?>/gi, "\n")
     .replace(/<\/(p|div|h[1-6]|ul|ol|table|tr|blockquote)>/gi, "\n\n")
-    .replace(/<\/(td|th)>/gi, " | ")
-    .replace(/<[^>]+>/g, "");
+    .replace(/<\/(td|th)>/gi, " | ");
+  s = replaceUntilStable(s, TAG, "");
   s = decodeEntities(s)
     .replace(/[ \t ]+/g, " ")
     .replace(/ *\n */g, "\n")

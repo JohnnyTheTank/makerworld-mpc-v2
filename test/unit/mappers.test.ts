@@ -29,6 +29,14 @@ describe("htmlToText", () => {
   it("drops scripts, styles and embeds with their content", () => {
     expect(htmlToText("a<script>x()</script>b<style>p{}</style>c<iframe src=x>y</iframe>d")).toBe("abcd");
     expect(htmlToText('<p>Hi<img src="x.png" onerror="y()"></p>')).toBe("Hi");
+    // Removing one tag must not join the halves of another into a new one.
+    expect(htmlToText("a<scr<script>x</script>ipt>alert(1)</script>b")).not.toMatch(/<script/i);
+    expect(htmlToText("<<b>script>x")).not.toMatch(/<script/i);
+    expect(htmlToText("<scr<style>p{}</style>ipt>x")).not.toMatch(/<script/i);
+    expect(htmlToText('<a href="https://a.example/">li<<i>nk>text</a>')).not.toMatch(/<\w/);
+    expect(htmlToText("<script >x()</script >y")).toBe("y");
+    // A plain "<" in text stays.
+    expect(htmlToText("<p>layer &lt; 0.2 mm, 3 < 4</p>")).toBe("layer < 0.2 mm, 3 < 4");
   });
 
   it("decodes entities, collapses whitespace and truncates", () => {
