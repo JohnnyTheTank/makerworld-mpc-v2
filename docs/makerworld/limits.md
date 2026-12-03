@@ -7,7 +7,7 @@ none of them; each entry says how it was found. Format: [README](README.md#entry
 
 - **Area:** api · **Status:** open · **Evidence:** live · **Last verified:** 2026-12-02 (v1.0.0)
 - **Limit:** A burst of about 30 searches within half a minute was answered with HTTP 429 for several minutes, for every caller behind the same address.
-- **Server handling:** All requests go through one throttle: at most 30 per minute, 300 ms apart, a call that would wait more than 20 seconds is not sent, and after a 429 nothing is sent for the time MakerWorld asks for (5 seconds to 15 minutes) or 60 seconds (`src/mw/client.ts`).
+- **Server handling:** All requests go through one throttle: at most 30 per minute, 300 ms apart, a call that would wait more than 20 seconds is not sent, and after a 429 nothing is sent for the time MakerWorld asks for (5 seconds to 15 minutes) or 60 seconds. The pause is shared with the other server processes of the computer through `ratelimit.json` in the config folder, since every MCP client starts its own process behind the same address (`src/mw/client.ts`, `src/index.ts`).
 - **Reported:** n/a
 - **Sources:** `test/unit/client.test.ts` · `docs/configuration.md`
 

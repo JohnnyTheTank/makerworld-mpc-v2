@@ -1,3 +1,6 @@
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import {
   backoffMs,
@@ -121,6 +124,60 @@ describe("Throttle", () => {
     expect(t.pausedFor()).toBe(5000);
     now += 5000;
     expect(t.pausedFor()).toBe(0);
+  });
+
+  it("shares a pause with other processes through the state file", () => {
+    const dir = mkdtempSync(join(tmpdir(), "mw-throttle-"));
+    try {
+      const stateFile = join(dir, "sub", "ratelimit.json");
+      let now = 1000;
+      const a = new Throttle({ minIntervalMs: 0, stateFile, now: () => now });
+      const b = new Throttle({ minIntervalMs: 0, stateFile, now: () => now });
+      expect(b.pausedFor()).toBe(0);
+      a.pause(60_000);
+      expect(b.pausedFor()).toBe(60_000);
+      // A shorter pause of the other process does not shorten the shared one.
+      b.pause(5_000);
+      expect(a.pausedFor()).toBe(60_000);
+      now += 60_000;
+      expect(a.pausedFor()).toBe(0);
+      expect(b.pausedFor()).toBe(0);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("ignores a missing, broken or excessive state file", () => {
+    const dir = mkdtempSync(join(tmpdir(), "mw-throttle-"));
+    try {
+      const stateFile = join(dir, "ratelimit.json");
+      const now = 1000;
+      const t = new Throttle({ minIntervalMs: 0, stateFile, now: () => now });
+      expect(t.pausedFor()).toBe(0);
+      writeFileSync(stateFile, "{not json");
+      expect(t.pausedFor()).toBe(0);
+      writeFileSync(stateFile, JSON.stringify({ pausedUntil: "soon" }));
+      expect(t.pausedFor()).toBe(0);
+      // At most the longest pause a rate-limit answer can cause (15 minutes).
+      writeFileSync(stateFile, JSON.stringify({ pausedUntil: now + 24 * 3_600_000 }));
+      expect(t.pausedFor()).toBe(15 * 60_000);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("keeps the pause in memory when the state file cannot be written", () => {
+    const dir = mkdtempSync(join(tmpdir(), "mw-throttle-"));
+    try {
+      // The parent of the state file is a file, so it cannot be created.
+      const blocker = join(dir, "blocker");
+      writeFileSync(blocker, "");
+      const t = new Throttle({ minIntervalMs: 0, stateFile: join(blocker, "ratelimit.json"), now: () => 0 });
+      t.pause(10_000);
+      expect(t.pausedFor()).toBe(10_000);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });
 
