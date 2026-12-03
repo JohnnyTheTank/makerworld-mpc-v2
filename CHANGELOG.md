@@ -1,6 +1,8 @@
 # Changelog — MakerWorld MCP V2
 
-## Unreleased
+## 1.1.1 — 2026-12-03
+
+Several MCP clients on one computer now respect MakerWorld's rate limit together: after HTTP 429 every server process pauses, not only the one that got the answer.
 
 ### Rate limits across clients
 
