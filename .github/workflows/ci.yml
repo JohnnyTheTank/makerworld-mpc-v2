@@ -68,13 +68,11 @@ jobs:
       matrix:
         os: [ubuntu-latest, windows-latest]
         node: [22, 24] # 22 is the engines floor
-        # macOS once and not required: GitHub's macOS runners were often not available at all
-        # ("job was not acquired by Runner … capacity constraints"), which turned runs red without a
-        # single step having run. Linux and Windows on both Node versions stay required.
-        include:
-          - os: macos-latest
-            node: 24
-            optional: true
+        # macOS once, not required, and on pull requests only: GitHub's macOS runners were often not
+        # available at all ("job was not acquired by Runner … capacity constraints"). On main, where
+        # runs wait for each other (concurrency above), a queued macOS job held up every later run.
+        # Linux and Windows on both Node versions stay required.
+        include: ${{ github.event_name == 'pull_request' && fromJSON('[{"os":"macos-latest","node":24,"optional":true}]') || fromJSON('[]') }}
     runs-on: ${{ matrix.os }}
     continue-on-error: ${{ matrix.optional == true }}
     timeout-minutes: ${{ matrix.optional && 10 || 20 }}
