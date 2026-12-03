@@ -4,7 +4,7 @@
 
 ### Project
 
-- CI tests macOS on pull requests only. On `main`, where runs wait for each other, a macOS job waiting for a runner held up every later run.
+- CI no longer tests on macOS. GitHub's macOS runners were often not available; on `main`, where runs wait for each other, a macOS job waiting for a runner held up every later run. Linux and Windows on Node 22 and 24 stay required.
 
 ## 1.1.1 — 2026-12-03
 
