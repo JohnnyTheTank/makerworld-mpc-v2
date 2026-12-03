@@ -17,6 +17,11 @@ npm run inspect      # MCP Inspector on the built stdio server
 library; with `MW_E2E_DOWNLOAD=1` also one download into a temporary folder). It never changes the
 account.
 
+The public checks of `npm run e2e` are the early warning for changes of the undocumented API. They
+run once a week on the maintainer's computer (a scheduled task: a fresh worktree of `origin/main`,
+no token, one run, no retry), not in GitHub Actions: MakerWorld often answers data-center addresses
+with a Cloudflare challenge (LIMIT-002 in `docs/makerworld/limits.md`).
+
 After changing a tool's name, description or annotations: `npx tsx scripts/gen-readme-tools.ts`
 (CI fails when the README list is stale). `npx tsx scripts/tool-budget.ts` shows what `tools/list`
 costs; `test/unit/tool-budget.test.ts` caps it.
