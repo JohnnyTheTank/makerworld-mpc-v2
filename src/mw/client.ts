@@ -11,6 +11,8 @@
  * - The token never appears in messages, errors or logs.
  */
 import { createHmac, randomBytes } from "node:crypto";
+import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { dirname } from "node:path";
 import { sleep, withTimeout } from "../lib/abort.js";
 import { TtlCache } from "../lib/cache.js";
 import type {
@@ -96,6 +98,12 @@ export interface ThrottleOptions {
   maxPerMinute?: number;
   /** A request that would wait longer than this for its turn fails instead. */
   maxWaitMs?: number;
+  /**
+   * File through which the pause after HTTP 429 is shared with the other server processes of this
+   * computer (every MCP client starts its own, and MakerWorld blocks the whole IP address). Holds
+   * only `{ "pausedUntil": <epoch ms> }`. Unset: the pause stays inside this process.
+   */
+  stateFile?: string;
   now?: () => number;
 }
 
@@ -119,6 +127,7 @@ export class Throttle {
   readonly minIntervalMs: number;
   readonly maxPerMinute: number;
   readonly maxWaitMs: number;
+  readonly stateFile?: string;
   private readonly now: () => number;
   private next = 0;
   private pausedUntil = 0;
@@ -129,16 +138,51 @@ export class Throttle {
     this.minIntervalMs = opts.minIntervalMs ?? DEFAULT_MIN_INTERVAL_MS;
     this.maxPerMinute = opts.maxPerMinute ?? DEFAULT_MAX_PER_MINUTE;
     this.maxWaitMs = opts.maxWaitMs ?? 20_000;
+    this.stateFile = opts.stateFile;
     this.now = opts.now ?? Date.now;
   }
 
   /** Milliseconds until requests may go out again after a rate-limit answer (0 = now). */
   pausedFor(): number {
+    this.readSharedPause();
     return Math.max(0, this.pausedUntil - this.now());
   }
 
   pause(ms: number): void {
+    this.readSharedPause();
     this.pausedUntil = Math.max(this.pausedUntil, this.now() + ms);
+    this.writeSharedPause();
+  }
+
+  /** Takes over a longer pause another process wrote. A missing or broken file is no pause. */
+  private readSharedPause(): void {
+    if (!this.stateFile) return;
+    try {
+      const until = (JSON.parse(readFileSync(this.stateFile, "utf8")) as { pausedUntil?: unknown })
+        .pausedUntil;
+      if (typeof until !== "number" || !Number.isFinite(until)) return;
+      // A file from elsewhere must not stop the server for longer than a 429 itself could.
+      this.pausedUntil = Math.max(this.pausedUntil, Math.min(until, this.now() + MAX_RATE_LIMIT_PAUSE_MS));
+    } catch {
+      /* no shared pause */
+    }
+  }
+
+  /** Written to a new file and renamed, so a reader never sees half a file. Errors are ignored. */
+  private writeSharedPause(): void {
+    if (!this.stateFile) return;
+    const tmp = `${this.stateFile}.${process.pid}.${randomBytes(4).toString("hex")}.tmp`;
+    try {
+      mkdirSync(dirname(this.stateFile), { recursive: true, mode: 0o700 });
+      writeFileSync(tmp, `${JSON.stringify({ pausedUntil: this.pausedUntil })}\n`, { flag: "wx" });
+      renameSync(tmp, this.stateFile);
+    } catch {
+      try {
+        rmSync(tmp, { force: true });
+      } catch {
+        /* the folder itself is unusable */
+      }
+    }
   }
 
   /** Waits for this request's turn; throws ThrottleBusyError when the wait would be too long. */

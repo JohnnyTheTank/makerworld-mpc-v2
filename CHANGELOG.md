@@ -1,5 +1,16 @@
 # Changelog — MakerWorld MCP V2
 
+## Unreleased
+
+### Rate limits across clients
+
+- The pause after MakerWorld answers HTTP 429 now holds for every server process on the computer, not only the one that got the answer. Each MCP client (Claude Desktop, every Claude Code session, Cursor …) starts its own server, and MakerWorld blocks the whole IP address: before, the other processes kept sending and could extend the block. The pause is kept in `ratelimit.json` next to the stored token (`MW_CONFIG_DIR`), which holds only the time the pause ends; a missing, broken or unwritable file changes nothing. The budget per minute stays per process.
+
+### Project
+
+- CI tests macOS once (Node 24) and no longer requires it: GitHub's macOS runners were often not available, which turned runs red without a step having run. Linux and Windows on Node 22 and 24 stay required.
+- The public live checks (`npm run e2e`) run once a week on the maintainer's computer as an early warning for API changes (docs/development.md).
+
 ## 1.1.0 — 2026-12-02
 
 Tools now reject arguments they do not know instead of ignoring them. The requests of the changing tools are pinned by tests, what is known about MakerWorld's API is collected in `docs/makerworld/`, and the README shows the new install options.

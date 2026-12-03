@@ -6,6 +6,7 @@
  *   makerworld-mcp logout     delete the stored token
  *   makerworld-mcp status     say whether a token is configured
  */
+import { join } from "node:path";
 import { serveStdio } from "@modelcontextprotocol/server/stdio";
 import { loadConfig, REPO_URL } from "./config.js";
 import { resolveToken } from "./mw/auth.js";
@@ -43,10 +44,12 @@ See ${REPO_URL}`);
     process.exitCode = 1;
     return;
   }
-  // One pace for the whole process: MakerWorld limits requests per IP address.
+  // One pace for the whole process: MakerWorld limits requests per IP address. The pause after a
+  // rate-limit answer is shared with the other server processes of this computer (other clients).
   const throttle = new Throttle({
     minIntervalMs: config.minRequestIntervalMs,
     maxPerMinute: config.maxRequestsPerMinute,
+    stateFile: join(config.configDir, "ratelimit.json"),
   });
   const handle = serveStdio((ctx) =>
     // Read per connection, so a `makerworld-mcp login` is picked up by the next one.

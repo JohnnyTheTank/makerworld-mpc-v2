@@ -17,7 +17,7 @@ for public data work and the account tools answer with how to sign in.
 | `MW_MAX_REQUESTS_PER_MINUTE` | `30` | Most requests the process sends to MakerWorld per minute; `0` removes the budget. |
 | `MW_MIN_REQUEST_INTERVAL_MS` | `300` | Shortest gap between two requests to MakerWorld. |
 | `MW_REQUEST_TIMEOUT_MS` | `30000` | Timeout per request to MakerWorld. |
-| `MW_CONFIG_DIR` | `~/.config/makerworld-mcp` (or `$XDG_CONFIG_HOME/makerworld-mcp`) | Where `login` keeps `token.json`. |
+| `MW_CONFIG_DIR` | `~/.config/makerworld-mcp` (or `$XDG_CONFIG_HOME/makerworld-mcp`) | Where `login` keeps `token.json`, and where the server keeps `ratelimit.json` (the pause after a rate-limit answer, shared between server processes). |
 | `MW_API_URL` | `https://api.bambulab.com/v1` | Base URL of the API. For tests. With a token set, the token is sent there, so only `https://` addresses and `http://localhost` (or `127.0.0.1`) are accepted; anything else is ignored with a warning. |
 
 ### Commands
@@ -41,7 +41,9 @@ several minutes. The server therefore
 - after an HTTP 429 sends nothing for the time MakerWorld names in `Retry-After` (kept between 5
   seconds and 15 minutes), or for 60 seconds without one; a call already waiting for its turn is not
   sent either;
-  tool calls in that time answer with the remaining wait,
+  tool calls in that time answer with the remaining wait. The pause is shared with the other server
+  processes on the same computer (each MCP client starts its own) through `ratelimit.json` in
+  `MW_CONFIG_DIR`, which holds only the time the pause ends; the budget per minute is per process,
 - repeats a failed read once (network error or HTTP 5xx), but never a 429,
 - caches public answers in memory, per process: searches, the models of a homepage section,
   comments, and user, collection and post lists for a minute; model details, related models,

@@ -66,10 +66,18 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        os: [ubuntu-latest, windows-latest]
         node: [22, 24] # 22 is the engines floor
+        # macOS once and not required: GitHub's macOS runners were often not available at all
+        # ("job was not acquired by Runner … capacity constraints"), which turned runs red without a
+        # single step having run. Linux and Windows on both Node versions stay required.
+        include:
+          - os: macos-latest
+            node: 24
+            optional: true
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 20
+    continue-on-error: ${{ matrix.optional == true }}
+    timeout-minutes: ${{ matrix.optional && 10 || 20 }}
     steps:
       - name: Keep LF line endings on Windows
         if: runner.os == 'Windows'
