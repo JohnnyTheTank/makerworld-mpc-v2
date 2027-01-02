@@ -619,6 +619,11 @@ export class MakerWorldClient {
   design(id: number, signal?: AbortSignal) {
     return this.request<DesignDetail>(`/design-service/design/${id}`, { signal, cache: "medium" });
   }
+  /** The model as it is now, for checks before a change: the cached answer may be minutes old. */
+  designFresh(id: number, signal?: AbortSignal) {
+    this.forget(`/design-service/design/${id}`);
+    return this.design(id, signal);
+  }
   relatedModels(id: number, p: PageParams, signal?: AbortSignal) {
     return this.request<Page<DesignHit>>(`/search-service/design/${id}/relate`, {
       query: { offset: p.offset ?? 0, limit: p.limit ?? 20, scene: 1 },
@@ -1006,5 +1011,23 @@ export class MakerWorldClient {
   async withdrawDraft(id: number, signal?: AbortSignal, designId?: number) {
     await this.mine(`/design-service/my/draft/${id}/withdraw`, { method: "POST", body: {}, signal });
     if (designId) this.forget(`/design-service/design/${designId}`);
+  }
+
+  // ---------------------------------------------------------------- account: print profiles
+  async setPrintProfileOnline(instanceId: number, online: boolean, signal?: AbortSignal, designId?: number) {
+    await this.mine(`/design-service/my/instance/${instanceId}/${online ? "online" : "offline"}`, {
+      method: "PUT",
+      body: { id: instanceId },
+      signal,
+    });
+    this.forget(designId ? `/design-service/design/${designId}` : "/design-service/design/");
+  }
+  async reorderPrintProfiles(designId: number, instanceIds: number[], signal?: AbortSignal) {
+    await this.mine(`/design-service/design/${designId}/instancesOrder`, {
+      method: "PUT",
+      body: { instanceIds },
+      signal,
+    });
+    this.forget(`/design-service/design/${designId}`);
   }
 }
